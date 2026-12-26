@@ -312,6 +312,7 @@ export default function App() {
             <div id="media-preview-container" style={{ display: 'none' }}>
               <div className="media-preview-content">
                 <img id="media-preview-img" src="" alt="Media Preview" style={{ display: 'none' }} />
+                <video id="media-preview-video" controls playsInline preload="metadata" style={{ display: 'none' }} />
                 <div id="media-preview-info" className="media-preview-info"></div>
               </div>
             </div>

@@ -312,6 +312,10 @@ export async function bootApp() {
     try {
       if (tab.dirty && editorManager.models.has(filePath)) {
         editorManager.openFile(filePath, undefined, true);
+      } else if (/\.(png|jpe?g|gif|webp|bmp|ico|avif)$/i.test(filePath)) {
+        editorManager.showMediaPreview(filePath, "image", 0);
+      } else if (/\.(mp4|webm|ogv|mov|m4v)$/i.test(filePath)) {
+        editorManager.showMediaPreview(filePath, "video", 0);
       } else {
       const res = await fetch(`/api/file?path=${encodeURIComponent(filePath)}`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -319,11 +323,7 @@ export async function bootApp() {
       if (activeTabPath !== filePath) return;
 
       if (data.isBinary) {
-        if (data.isImage) {
-          editorManager.showMediaPreview(filePath, true, data.size || 0);
-        } else {
-          editorManager.showMediaPreview(filePath, false, data.size || 0);
-        }
+        editorManager.showMediaPreview(filePath, "other", data.size || 0);
       } else {
         editorManager.openFile(filePath, data.content || "", true);
         tab.dirty = false;

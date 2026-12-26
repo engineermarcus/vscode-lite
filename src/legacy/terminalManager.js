@@ -6,6 +6,7 @@ import { Terminal } from '@xterm/xterm';
 import { getBase } from './tunnel.js';
 import { FitAddon } from '@xterm/addon-fit';
 import { WebLinksAddon } from '@xterm/addon-web-links';
+import { attachLinkButtons } from './linkButtons.js';
 
 class TerminalManager {
   constructor(containerId) {
@@ -222,6 +223,7 @@ class TerminalManager {
     term.open(body);
     const selApi = attachTermSelect(term, body);
     term._sel = selApi;
+    attachLinkButtons(term, termDiv, getBase);
     term._echo = attachLocalEcho(term);
     this.terminals.set(id, term);
     this.fitAddons.set(id, fitAddon);

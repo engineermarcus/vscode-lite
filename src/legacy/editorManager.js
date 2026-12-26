@@ -575,28 +575,25 @@ class EditorManager {
     if (this.htmlContainer) this.htmlContainer.style.display = "none";
   }
 
-  showMediaPreview(filePath, isImage, size) {
+  showMediaPreview(filePath, kind, size) {
     this.hideDiff();
     this.hidePreviews();
+    this.hideMedia();
     this.activePath = filePath;
     this.container.style.display = "none";
     if (this.mediaContainer) {
       this.mediaContainer.style.display = "flex";
-      if (isImage && this.mediaImg) {
-        fetch(`${getBase().http || ""}/api/raw?path=${encodeURIComponent(filePath)}`, { cache: "no-store" })
-          .then((r) => (r.ok ? r.blob() : Promise.reject(new Error(r.status))))
-          .then((b) => {
-            if (this.activePath !== filePath) return;
-            if (this._mediaUrl) URL.revokeObjectURL(this._mediaUrl);
-            this._mediaUrl = URL.createObjectURL(b);
-            this.mediaImg.src = this._mediaUrl;
-          })
-          .catch(() => {});
-        this.mediaImg.style.display = "block";
-      }
-      if (this.mediaInfo) {
-        const sizeKb = (size / 1024).toFixed(1);
-        this.mediaInfo.textContent = `${filePath} (${sizeKb} KB)`;
+      const video = document.getElementById("media-preview-video");
+      const el = kind === "image" ? this.mediaImg : kind === "video" ? video : null;
+      const info = (text) => { if (this.mediaInfo) this.mediaInfo.textContent = text; };
+      const label = size ? `${filePath} (${(size / 1024).toFixed(1)} KB)` : filePath;
+      info(label);
+      if (el) {
+        // streamed straight from the server, so videos can seek without downloading first
+        const { http, key } = getBase();
+        el.onerror = () => info(`${label}: cannot play or load this file here`);
+        el.src = `${http || ""}/api/raw?path=${encodeURIComponent(filePath)}&k=${encodeURIComponent(key || "")}&v=${Date.now()}`;
+        el.style.display = "block";
       }
     }
     const watermark = document.getElementById("editor-watermark");
@@ -604,9 +601,15 @@ class EditorManager {
   }
 
   hideMedia() {
-    if (this.mediaContainer) {
-      this.mediaContainer.style.display = "none";
-      if (this.mediaImg) this.mediaImg.src = "";
+    if (!this.mediaContainer) return;
+    this.mediaContainer.style.display = "none";
+    for (const el of [this.mediaImg, document.getElementById("media-preview-video")]) {
+      if (!el) continue;
+      el.onerror = null;
+      if (el.tagName === "VIDEO") el.pause();
+      el.removeAttribute("src");
+      if (el.tagName === "VIDEO") el.load();
+      el.style.display = "none";
     }
   }
 
