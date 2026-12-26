@@ -5,6 +5,7 @@
   "server": {
     "androidScheme": "https",
     "cleartext": true,
-    "url": "https://engineermarcus.github.io/vscode-lite/app/"
+    "url": "https://engineermarcus.github.io/vscode-lite/app/",
+    "errorPath": "offline.html"
   }
 }

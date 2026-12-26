@@ -10,6 +10,7 @@ const config: CapacitorConfig = {
     androidScheme: 'https',
     url: 'https://engineermarcus.github.io/vscode-lite/app/',
     cleartext: true,
+    errorPath: 'offline.html',
   },
 };
 

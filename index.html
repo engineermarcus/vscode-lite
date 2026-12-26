@@ -7,6 +7,24 @@
 </head>
 <body class="theme-dark-modern">
   <div id="root"></div>
+<div id="boot" style="position:fixed;inset:0;z-index:5;display:flex;flex-direction:column;gap:10px;align-items:center;justify-content:center;background:#0d1117;color:#ccc;font:15px system-ui,sans-serif;text-align:center;padding:24px">
+<b>Loading VS Code Lite…</b><span id="boot-msg"></span></div>
+<div id="net" role="status" style="display:none;position:fixed;left:12px;right:12px;top:52px;z-index:200000;padding:10px 14px;border-radius:8px;color:#fff;font:14px system-ui,sans-serif;text-align:center"></div>
+<script>
+(function(){
+  var net=document.getElementById('net'),t;
+  function show(text,color,ms){clearTimeout(t);net.textContent=text;net.style.background=color;net.style.display='block';if(ms)t=setTimeout(function(){net.style.display='none'},ms)}
+  function offline(){show('No internet connection','#a1260d')}
+  addEventListener('offline',offline);
+  addEventListener('online',function(){show('Back online','#1f7a3a',3000)});
+  if(!navigator.onLine)offline();
+  var slow=setTimeout(function(){var m=document.getElementById('boot-msg');if(m)m.textContent='Slow network. Still loading…'},6000);
+  var root=document.getElementById('root'),o=new MutationObserver(done);
+  function done(){if(!root.firstChild)return;clearTimeout(slow);o.disconnect();var b=document.getElementById('boot');if(b)b.remove()}
+  o.observe(root,{childList:true});done();
+})();
+</script>
+
   <script type="module" src="/src/main.jsx"></script>
 </body>
 </html>
