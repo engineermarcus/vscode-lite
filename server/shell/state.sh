@@ -23,7 +23,7 @@ if [ "$1" = restore ]; then
 fi
 
 docker diff "$BOX" > "$DIR/diff" || exit 1
-skip='^. /(tmp|run|proc|dev|sys|var/tmp|var/log|var/cache|var/lib/apt/lists|home/runner/workspace|home/runner/work|home/runner/\.cache)(/|$)'
+skip='^. /(.dockerenv|usr/sbin/docker-init|tmp|run|proc|dev|sys|var/tmp|var/log|var/cache|var/lib/apt/lists|home/runner/workspace|home/runner/work|home/runner/\.cache)(/|$)'
 grep -Ev "$skip" "$DIR/diff" | grep '^[AC] ' | cut -c4- > "$DIR/changed"
 grep -Ev "$skip" "$DIR/diff" | grep '^D ' | cut -c3- > "$DIR/deleted"
 sig=$( { cat "$DIR/deleted"; tr '\n' '\0' < "$DIR/changed" | docker exec -i -u root -w / "$BOX" xargs -0 -r stat -c '%n %s %Y' 2>/dev/null; } | sha256sum)
