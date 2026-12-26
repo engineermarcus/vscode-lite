@@ -4,6 +4,8 @@ import http from 'http';
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
+import os from 'os';
+import { pipeline } from 'stream/promises';
 import { WebSocketServer } from 'ws';
 import pty from 'node-pty';
 import { execFile, execFileSync } from 'child_process';
@@ -24,6 +26,20 @@ app.use((req, res, next) => {
 
 const KEY = process.env.SESSION_KEY || '';
 const okKey = k => { const a = Buffer.from(String(k || '')), b = Buffer.from(KEY); return KEY.length > 0 && a.length === b.length && crypto.timingSafeEqual(a, b); };
+const tickets = new Map();
+app.get('/api/zip', (req, res) => {
+  const t = String(req.query.t || ''), until = tickets.get(t);
+  tickets.delete(t);
+  if (!until || until < Date.now()) return res.sendStatus(401);
+  const name = (path.basename(ROOT) || 'project').replace(/[^\w.-]/g, '_');
+  res.attachment(`${name}-${new Date().toISOString().slice(0, 10)}.zip`);
+  const zip = spawn('zip', ['-r', '-q', '-y', '-', '.', '-x', '.git/*', '*/.git/*', 'node_modules/*', '*/node_modules/*', '.vscode-lite/*'], { cwd: ROOT });
+  zip.stdout.pipe(res);
+  zip.on('error', () => res.destroy());
+  zip.on('close', code => { if (code && code !== 12 && code !== 18) res.destroy(); });
+  res.on('close', () => zip.kill());
+});
+
 app.use((req, res, next) => okKey(req.get('x-session-key') || req.query.k) ? next() : res.sendStatus(401));
 app.use(express.json({ limit: '100mb' }));
 
@@ -139,6 +155,24 @@ app.post('/api/create-file', h(async (req, res) => {
 
 app.post('/api/create-folder', h(async (req, res) => {
   await fs.promises.mkdir(safe(req.body.path), { recursive: true });
+  res.json({ ok: true });
+}));
+
+app.post('/api/zip-ticket', (req, res) => {
+  const t = crypto.randomBytes(24).toString('hex');
+  tickets.set(t, Date.now() + 60000);
+  res.json({ t });
+});
+
+app.post('/api/upload-raw', h(async (req, res) => {
+  const f = safe(req.query.path);
+  if (req.query.overwrite !== '1' && fs.existsSync(f)) return res.status(409).json({ error: 'exists' });
+  const tmp = path.join(os.tmpdir(), 'up-' + crypto.randomUUID());
+  try {
+    await pipeline(req, fs.createWriteStream(tmp));
+    await fs.promises.mkdir(path.dirname(f), { recursive: true });
+    await fs.promises.copyFile(tmp, f);
+  } finally { await fs.promises.rm(tmp, { force: true }); }
   res.json({ ok: true });
 }));
 

@@ -98,6 +98,11 @@ export default function App() {
               </div>
             </div>
 
+            <div className="local-actions">
+              <button className="local-btn" id="btn-add-local"><i className="codicon codicon-add"></i> Add from local</button>
+              <button className="local-btn" id="btn-save-local"><i className="codicon codicon-desktop-download"></i> Save local</button>
+            </div>
+
             <div className="sidebar-section-header" id="explorer-workspace-header">
               <div className="section-title-wrap">
                 <i className="codicon codicon-chevron-down section-chevron"></i>

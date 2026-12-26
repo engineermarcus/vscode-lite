@@ -2115,3 +2115,11 @@ kbd {
   #keybar button.on { background: var(--accent-color); color: #fff; }
 }
 @media (max-width: 768px) { .terminal-tab-group { flex: 1 1 50%; } }
+
+.local-actions { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 12px 8px; flex-shrink: 0; }
+.local-btn {
+  flex: 1 1 110px; display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  min-height: 30px; font-size: 12px; cursor: pointer; border-radius: 4px;
+  background: var(--bg-input); color: inherit; border: 1px solid var(--bg-hover);
+}
+.local-btn:hover { background: var(--bg-hover); }

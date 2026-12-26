@@ -2195,36 +2195,42 @@ export async function bootApp() {
   });
 
   async function uploadFiles(files) {
-    showToast(`Uploading ${files.length} file(s)...`, "info");
-    const payloadFiles = [];
-
+    let done = 0;
     for (const file of files) {
-      const reader = new FileReader();
-      const base64Promise = new Promise((res) => {
-        reader.onload = () => {
-          const b64 = reader.result.split(",")[1];
-          res(b64);
-        };
-        reader.readAsDataURL(file);
-      });
-      const b64 = await base64Promise;
-      payloadFiles.push({ name: file.name, base64: b64 });
-    }
-
-    try {
-      const res = await fetch("/api/upload", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ files: payloadFiles })
-      });
-      if (res.ok) {
-        showToast("Files uploaded successfully!", "success");
-        await loadTree();
+      showToast(`Adding ${file.name}...`, "info", 1500);
+      const url = `/api/upload-raw?path=${encodeURIComponent(file.name)}`;
+      const send = (extra = "") => fetch(url + extra, { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: file });
+      try {
+        let res = await send();
+        if (res.status === 409) {
+          if (!confirm(`"${file.name}" already exists. Replace it?`)) continue;
+          res = await send("&overwrite=1");
+        }
+        if (!res.ok) throw new Error(`server said ${res.status}`);
+        done++;
+      } catch (e) {
+        showToast(`Could not add ${file.name}: ${e.message}`, "error");
       }
-    } catch (e) {
-      showToast(`Upload error: ${e.message}`, "error");
     }
+    if (done) { showToast(`Added ${done} file(s)`, "success"); await loadTree(); }
   }
+
+  document.getElementById("btn-add-local")?.addEventListener("click", () => fileInput?.click());
+
+  document.getElementById("btn-save-local")?.addEventListener("click", async () => {
+    try {
+      const res = await fetch("/api/zip-ticket", { method: "POST" });
+      if (!res.ok) throw new Error(`server said ${res.status}`);
+      const { t } = await res.json();
+      const link = document.createElement("a");
+      link.href = `${getBase().http || ""}/api/zip?t=${t}`;
+      link.download = "";
+      link.click();
+      showToast("Preparing your project zip...", "info");
+    } catch (e) {
+      showToast(`Save failed: ${e.message}`, "error");
+    }
+  });
 
   // Global Keyboard Shortcuts
   window.addEventListener("keydown", (e) => {
