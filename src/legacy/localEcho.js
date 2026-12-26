@@ -1,6 +1,6 @@
 // Shows typed characters at once, before the server echoes them. They are drawn on
-// an overlay, so a wrong guess can never corrupt the terminal. Guessing only starts
-// after the shell has echoed something on this line, so passwords are never shown.
+// an overlay, so a wrong guess can never corrupt the terminal. Guessing starts at
+// once after a shell prompt, otherwise only after an echo, so passwords stay hidden.
 export function attachLocalEcho(term) {
   let pend = [], trusted = false, timer = null;
   const box = document.createElement('div');
@@ -19,7 +19,11 @@ export function attachLocalEcho(term) {
       height: h + 'px', lineHeight: h + 'px', font: `${o.fontWeight} ${o.fontSize}px ${o.fontFamily}`,
       letterSpacing: `calc(${w}px - 1ch)`, color: t.foreground, background: t.background,
     });
-    box.textContent = pend.map((p) => p.ch).join('');
+    // our own cursor after the typed text; the real one is underneath, still waiting
+    const cursor = document.createElement('span');
+    cursor.textContent = ' ';
+    cursor.style.background = t.cursor || t.foreground;
+    box.replaceChildren(pend.map((p) => p.ch).join(''), cursor);
   };
   const reset = (distrust) => { pend = []; if (distrust) trusted = false; clearTimeout(timer); draw(); };
 
@@ -29,6 +33,8 @@ export function attachLocalEcho(term) {
     const ch = cell?.getChars();
     return !ch || ch === ' ' || !!cell.isDim() || (cell.isFgPalette() && cell.getFgColor() === 8);
   };
+
+  const atPrompt = () => /[$#] $/.test(buf().getLine(row())?.translateToString(false, 0, buf().cursorX) || '');
 
   term.onWriteParsed(() => {
     while (pend.length) {
@@ -49,7 +55,10 @@ export function attachLocalEcho(term) {
       if (buf().type !== 'normal') return reset(true);
       if (data === '\x7f' && pend.length) { pend.pop(); return draw(); }
       if (!/^[ -~]+$/.test(data) || data.length > 40) return reset(true);
-      if (!pend.length && !atEnd()) return;
+      if (!pend.length) {
+        if (!atEnd()) return;
+        if (atPrompt()) trusted = true;
+      }
       for (const ch of data) {
         const col = pend.length ? pend[pend.length - 1].col + 1 : buf().cursorX;
         if (col >= term.cols - 1) return reset(false);
