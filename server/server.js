@@ -52,7 +52,7 @@ const h = fn => async (req, res) => {
   catch (e) { res.status(400).json({ error: (e.stderr || e.message || '').toString().trim() }); }
 };
 const git = async (...a) => (await run('git', a, { cwd: ROOT, maxBuffer: 50e6 })).stdout;
-const SKIP = new Set(['.git', 'node_modules']);
+const SKIP = new Set(['.git', 'node_modules', '.vscode-lite']);
 const IMG = /\.(png|jpe?g|gif|webp|bmp|svg|ico)$/i;
 
 app.get('/api/workspace', h((req, res) => res.json({ name: path.basename(ROOT), path: ROOT })));
@@ -156,7 +156,7 @@ app.get('/api/search', h(async (req, res) => {                  // GUESS: result
   if (!q) return res.json({ results: {}, totalCount: 0 });
   let out = '';
   try {
-    out = (await run('grep', ['-rnIiF', '--exclude-dir=.git', '--exclude-dir=node_modules', '--', q, '.'],
+    out = (await run('grep', ['-rnIiF', '--exclude-dir=.git', '--exclude-dir=node_modules', '--exclude-dir=.vscode-lite', '--', q, '.'],
       { cwd: ROOT, maxBuffer: 50e6 })).stdout;
   } catch (e) { out = e.stdout || ''; }
   const results = {}; let total = 0;
@@ -173,7 +173,7 @@ app.post('/api/replace', h(async (req, res) => {                // GUESS: body h
   let list = files;
   if (!list) {
     let out = '';
-    try { out = (await run('grep', ['-rlIiF', '--exclude-dir=.git', '--exclude-dir=node_modules', '--', query, '.'],
+    try { out = (await run('grep', ['-rlIiF', '--exclude-dir=.git', '--exclude-dir=node_modules', '--exclude-dir=.vscode-lite', '--', query, '.'],
       { cwd: ROOT })).stdout; } catch (e) { out = e.stdout || ''; }
     list = out.split('\n').filter(Boolean).map(s => s.replace(/^\.\//, ''));
   }
@@ -299,11 +299,29 @@ setInterval(() => {
 }, 20000).unref();
 const MAXBUF = 200000;
 const IDLE_MS = 12 * 60 * 60 * 1000;
+// terminals survive a shell restart: screen + cwd are kept in the synced workspace
+const STATE = path.join(ROOT, '.vscode-lite');
+const SAVED = 50000;
+const stateFile = (sid, ext) => path.join(STATE, `${sid}.${ext}`);
+const load = (sid, ext) => { try { return fs.readFileSync(stateFile(sid, ext), 'utf8'); } catch { return ''; } };
+const persist = (sid, S) => {
+  try {
+    const cwd = fs.readlinkSync(`/proc/${S.p.pid}/cwd`);
+    if (!S.dirty && cwd === S.cwd) return;
+    fs.mkdirSync(STATE, { recursive: true });
+    let out = S.buf.slice(-SAVED);
+    if (S.buf.length > SAVED) out = out.slice(out.indexOf('\n') + 1);
+    fs.writeFileSync(stateFile(sid, 'screen'), out);
+    fs.writeFileSync(stateFile(sid, 'cwd'), cwd);
+    S.dirty = false; S.cwd = cwd;
+  } catch {}
+};
+setInterval(() => { for (const [sid, S] of sessions) persist(sid, S); }, 5000).unref();
 wss.on('connection', (ws, req) => {
   const sid = new URL(req.url, 'http://x').searchParams.get('s') || '';
   if (!/^[\w-]{1,80}$/.test(sid)) return ws.close();
   let S = sessions.get(sid);
-  const replay = !!S;
+  let replay = !!S;
   if (S) {
     clearTimeout(S.timer);
     try { S.ws && S.ws.close(); } catch {}
@@ -313,16 +331,23 @@ wss.on('connection', (ws, req) => {
     const shell = hasZsh ? 'zsh' : (process.env.SHELL || 'bash');
     const env = { ...(({ SESSION_KEY, ...e }) => e)(process.env), WS_ROOT: ROOT, PROMPT_COMMAND: 'p=${PWD#"$WS_ROOT"}; PS1="\\[\\e[32m\\]~${p:-/}\\[\\e[0m\\]$ "' };
     if (hasZsh) { delete env.PROMPT_COMMAND; env.ZDOTDIR = ZDIR; }
-    const p = pty.spawn(shell, [], { name: 'xterm-256color', cols: 80, rows: 24, cwd: ROOT, env });
-    S = { p, buf: '', ws: null, timer: null, shell: path.basename(shell) };
+    let buf = load(sid, 'screen'), cwd = load(sid, 'cwd');
+    if (!cwd || !fs.existsSync(cwd)) cwd = ROOT;
+    // leave full-screen apps and mouse modes that died with the old shell
+    if (buf.lastIndexOf('\x1b[?1049h') > buf.lastIndexOf('\x1b[?1049l')) buf += '\x1b[?1049l';
+    if (buf) { buf += '\x1b[?1000l\x1b[?1002l\x1b[?1006l\x1b[?2004l\x1b[?25h\x1b[0m\r\n'; replay = true; }
+    const p = pty.spawn(shell, [], { name: 'xterm-256color', cols: 80, rows: 24, cwd, env });
+    S = { p, buf, ws: null, timer: null, shell: path.basename(shell) };
     sessions.set(sid, S);
     p.onData(d => {
-      S.buf = (S.buf + d).slice(-MAXBUF);
+      S.buf = (S.buf + d).slice(-MAXBUF); S.dirty = true;
       if (S.ws && S.ws.readyState === 1) S.ws.send(JSON.stringify({ type: 'output', data: d }));
     });
     p.onExit(() => {
       clearTimeout(S.timer);
       sessions.delete(sid);
+      // typed `exit`: forget it. An idle kill keeps the saved screen.
+      if (S.ws) for (const e of ['screen', 'cwd']) fs.rmSync(stateFile(sid, e), { force: true });
       if (S.ws && S.ws.readyState === 1) { S.ws.send(JSON.stringify({ type: 'exit' })); S.ws.close(); }
     });
   }
