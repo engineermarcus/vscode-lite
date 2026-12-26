@@ -8,6 +8,8 @@ const _safeUrl = (u) => {
 import { getBase } from './tunnel.js';
 import * as monaco from 'monaco-editor';
 
+window.monaco = monaco;
+
 class EditorManager {
   constructor(editorContainerId, diffContainerId) {
     this.container = document.getElementById(editorContainerId);

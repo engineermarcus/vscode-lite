@@ -2,6 +2,7 @@ import { EditorManager } from './editorManager.js';
 import { TerminalManager } from './terminalManager.js';
 import { baseReady, getBase } from './tunnel.js';
 import './connectButton.js';
+import { initKeyBar } from './keyBars.js';
 
 // Backend base URL, injected at build time from .env (see .env.example).
 // Relative "/api/..." calls made anywhere below are transparently rewritten
@@ -24,6 +25,7 @@ export async function bootApp() {
   await editorManager.init();
 
   const terminalManager = new TerminalManager("terminal-container");
+  setTimeout(() => initKeyBar(editorManager, terminalManager), 0);
   baseReady.then(() => terminalManager.createTerminal());
 
   // State
@@ -1630,32 +1632,6 @@ export async function bootApp() {
     updateOffset();
   })();
 
-  // Editor symbol/key bar (unchanged: inserts text or sends Tab/Esc)
-  mobileBarEditor?.querySelectorAll(".touch-key[data-insert], .touch-key[data-key]").forEach(btn => {
-    // Prevent the button from stealing focus on tap — a focus shift away
-    // from Monaco's hidden textarea is what dismisses the on-screen
-    // keyboard. mousedown/pointerdown fires before focus changes, so
-    // preventDefault() there keeps focus (and the keyboard) in place.
-    btn.addEventListener("pointerdown", (e) => e.preventDefault());
-    btn.addEventListener("click", (e) => {
-      e.preventDefault();
-      const insert = btn.dataset.insert;
-      const key = btn.dataset.key;
-
-      if (insert) {
-        editorManager.insertText(insert);
-      } else if (key) {
-        if (key === "Tab") editorManager.insertText("    ");
-        else terminalManager.sendKey(key);
-      }
-    });
-  });
-
-  document.getElementById("btn-touch-save")?.addEventListener("click", () => {
-    if (activeTabPath) editorManager.onSaveCallback(activeTabPath, editorManager.getValue());
-  });
-  document.getElementById("btn-touch-run")?.addEventListener("click", runCurrentFile);
-
   // Terminal control bar — real key/escape-sequence behavior + toggleable Ctrl modifier
   let ctrlModifierActive = false;
   const btnTermCtrl = document.getElementById("btn-term-ctrl");
@@ -2375,7 +2351,7 @@ document.addEventListener('click', (e) => {
 (() => {
   let fromBar = false, sx = 0;
   document.addEventListener('touchstart', (e) => {
-    fromBar = !!(e.target.closest && e.target.closest('.mobile-touch-bar'));
+    fromBar = !!(e.target.closest && e.target.closest('#keybar'));
     sx = e.touches[0] ? e.touches[0].clientX : 0;
   }, { capture: true, passive: true });
   document.addEventListener('touchend', (e) => {
@@ -2391,62 +2367,3 @@ document.addEventListener('click', (e) => {
 document.addEventListener('contextmenu', (e) => {
   if (e.target.closest && e.target.closest('.xterm, #terminal-container')) e.preventDefault();
 }, true);
-
-// ---- editor clipboard keys ----
-(() => {
-  const ed = () => window.monaco?.editor?.getEditors?.().find(e => e.hasTextFocus?.()) || window.monaco?.editor?.getEditors?.()[0];
-  const clip = async (t) => {
-    try { await navigator.clipboard.writeText(t); }
-    catch {
-      const ta = document.createElement('textarea');
-      ta.value = t; ta.style.cssText = 'position:fixed;opacity:0';
-      document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove();
-    }
-  };
-  const selText = (e) => {
-    const m = e.getModel(), s = e.getSelection();
-    return m && s && !s.isEmpty() ? m.getValueInRange(s) : '';
-  };
-  const ACTIONS = {
-    all: (e) => { e.setSelection(e.getModel().getFullModelRange()); },
-    copy: async (e) => { const t = selText(e); if (t) await clip(t); },
-    cut: async (e) => {
-      const t = selText(e); if (!t) return;
-      await clip(t);
-      e.executeEdits('kb', [{ range: e.getSelection(), text: '', forceMoveMarkers: true }]);
-    },
-    paste: async (e) => {
-      let t = '';
-      try { t = await navigator.clipboard.readText(); } catch { t = window.prompt('Paste here') || ''; }
-      if (t) e.executeEdits('kb', [{ range: e.getSelection(), text: t, forceMoveMarkers: true }]);
-    },
-    undo: (e) => { e.trigger('kb', 'undo'); },
-    redo: (e) => { e.trigger('kb', 'redo'); },
-  };
-  const LABELS = [['all', 'Select All'], ['copy', 'Copy'], ['cut', 'Cut'], ['paste', 'Paste'], ['undo', 'Undo'], ['redo', 'Redo']];
-
-  const mount = () => {
-    const bar = document.getElementById('mobile-touch-bar-editor');
-    if (!bar) return false;
-    if (bar.dataset.clipKeys) return true;
-    bar.dataset.clipKeys = '1';
-    const first = bar.firstChild;
-    LABELS.forEach(([k, label]) => {
-      const b = document.createElement('button');
-      b.className = 'touch-key';
-      b.dataset.ed = k;
-      b.textContent = label;
-      b.addEventListener('pointerdown', (ev) => ev.preventDefault());
-      b.addEventListener('click', async (ev) => {
-        ev.preventDefault();
-        const e = ed();
-        if (!e) { console.warn('[clipkeys] Monaco editor instance not found'); return; }
-        await ACTIONS[k](e);
-        e.focus();
-      });
-      bar.insertBefore(b, first);
-    });
-    return true;
-  };
-  const t = setInterval(() => { if (mount()) clearInterval(t); }, 300);
-})();

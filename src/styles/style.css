@@ -2104,3 +2104,14 @@ kbd {
 }
 .terminal-tab-item + .terminal-tab-item { border-left: 0; }
 .terminal-tab-item.active { border-top-color: var(--accent-color); }
+
+/* key bar: in the layout flow, so it never covers content or another bar */
+#keybar { display: none; }
+@media (max-width: 768px) {
+  #keybar[data-mode="editor"], #keybar[data-mode="term"] { display: block; flex: none; position: relative; z-index: 30; margin-bottom: var(--kb-offset, 0px); background: var(--bg-touchbar); border-top: 1px solid var(--border-color); }
+  #keybar .keyrow { display: none; gap: 6px; padding: 6px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+  #keybar[data-mode="editor"] .keyrow:first-child, #keybar[data-mode="term"] .keyrow:last-child { display: flex; }
+  #keybar button { flex: none; min-width: 42px; height: 40px; padding: 0 10px; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-input); color: var(--text-bright); font: 600 13px var(--font-code); }
+  #keybar button.on { background: var(--accent-color); color: #fff; }
+}
+@media (max-width: 768px) { .terminal-tab-group { flex: 1 1 50%; } }

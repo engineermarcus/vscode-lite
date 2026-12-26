@@ -35,7 +35,6 @@ export function initMobileNav() {
   button(grid, 'save', 'Save', () => tap('#btn-quick-save'));
   button(grid, 'symbol-event', 'Commands', () => tap('#btn-command-palette-trigger'));
   button(grid, 'account', 'Account', () => tap('#btn-profile'));
-  button(grid, 'keyboard', 'Keyboard', () => tap('#btn-mobile-keyboard-toggle'));
   button(grid, 'settings-gear', 'Settings', () => tap('#btn-settings'));
   sheet.onclick = (e) => { if (e.target === sheet) sheet.classList.remove('open'); };
 
@@ -62,7 +61,7 @@ export function initMobileNav() {
     .observe(side, { attributes: true, attributeFilter: ['class'] });
   mark('editor');
 
-  addCodeKeys();
+  addPinchZoom();
   watchPorts();
 
   // hide the nav while the on-screen keyboard is up
@@ -76,26 +75,7 @@ export function initMobileNav() {
   window.addEventListener('orientationchange', () => { full = 0; });
 }
 
-const editor = () => window.monaco?.editor.getEditors().find((e) => e.hasTextFocus());
-
-function addCodeKeys() {
-  const bar = el('div', 'm-keys');
-  const type = (text) => (ed) => ed.trigger('keyboard', 'type', { text });
-  const cmd = (id) => (ed) => ed.trigger('keys', id, null);
-  const keys = [['Tab', cmd('tab')], ...['{', '(', '[', '"', "'", '=', ';', '<', '>', '/', '.', ':'].map((c) => [c, type(c)]),
-    ['←', cmd('cursorLeft')], ['→', cmd('cursorRight')], ['↑', cmd('cursorUp')], ['↓', cmd('cursorDown')],
-    ['Undo', cmd('undo')], ['Redo', cmd('redo')], ['//', cmd('editor.action.commentLine')], ['Suggest', cmd('editor.action.triggerSuggest')]];
-  for (const [text, run] of keys) {
-    const b = el('button'); b.textContent = text; let x = 0;
-    b.onpointerdown = (e) => { e.preventDefault(); x = e.clientX; };
-    b.onpointerup = (e) => { const ed = editor(); if (ed && Math.abs(e.clientX - x) < 10) run(ed); };
-    bar.append(b);
-  }
-  $('#app').insertBefore(bar, $('.m-nav'));
-  const sync = () => setTimeout(() => bar.classList.toggle('show', !!editor()), 50);
-  document.addEventListener('focusin', sync);
-  document.addEventListener('focusout', sync);
-
+function addPinchZoom() {
   // pinch to zoom the code
   let gap = 0, size = 16;
   const dist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);

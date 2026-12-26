@@ -335,33 +335,6 @@ export default function App() {
             </div>
           </div>
 
-          {/* Mobile Touch Accessory Bar — Editor Symbols (shown in Editor view) */}
-          <div className="mobile-touch-bar" id="mobile-touch-bar-editor">
-            <button className="touch-key" data-key="Tab">Tab</button>
-            <button className="touch-key" data-key="Esc">Esc</button>
-            <button className="touch-key" data-insert="{">{'{'}</button>
-            <button className="touch-key" data-insert="}">{'}'}</button>
-            <button className="touch-key" data-insert="(">(</button>
-            <button className="touch-key" data-insert=")">)</button>
-            <button className="touch-key" data-insert="[">[</button>
-            <button className="touch-key" data-insert="]">]</button>
-            <button className="touch-key" data-insert="=">=</button>
-            <button className="touch-key" data-insert=":">:</button>
-            <button className="touch-key" data-insert=";">;</button>
-            <button className="touch-key" data-insert="'">'</button>
-            <button className="touch-key" data-insert='"'>"</button>
-            <button className="touch-key" data-insert="`">`</button>
-            <button className="touch-key" data-insert="|">|</button>
-            <button className="touch-key" data-insert="~">~</button>
-            <button className="touch-key" data-insert="&">&</button>
-            <button className="touch-key" data-insert="-">-</button>
-            <button className="touch-key" data-insert="_">_</button>
-            <button className="touch-key" data-insert="/">/</button>
-            <button className="touch-key" data-insert="\">\</button>
-            <button className="touch-key touch-action-save" id="btn-touch-save"><i className="codicon codicon-save"></i> Save</button>
-            <button className="touch-key touch-action-run" id="btn-touch-run"><i className="codicon codicon-play"></i> Run</button>
-          </div>
-
           {/* Mobile View Switch (Editor <-> Terminal) */}
           <div className="mobile-view-switch" id="mobile-view-switch">
             <button className="mobile-view-switch-btn active" id="btn-mobile-view-editor">

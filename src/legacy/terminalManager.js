@@ -1,5 +1,4 @@
 import { attachTermSelect } from './termSelect.js';
-import { buildTermBar } from './termBar.js';
 import { Terminal } from '@xterm/xterm';
 import { getBase } from './tunnel.js';
 import { FitAddon } from '@xterm/addon-fit';
@@ -208,11 +207,11 @@ class TerminalManager {
     term.loadAddon(new WebLinksAddon());
 
     const body = document.createElement('div');
-    body.style.cssText = 'width:100%;height:calc(100% - 40px)';
+    body.style.cssText = 'width:100%;height:100%';
     termDiv.appendChild(body);
     term.open(body);
     const selApi = attachTermSelect(term, body);
-    termDiv.appendChild(buildTermBar(term, selApi));
+    term._sel = selApi;
     this.terminals.set(id, term);
     this.fitAddons.set(id, fitAddon);
 
@@ -303,16 +302,6 @@ class TerminalManager {
 
     if (term._dD) term._dD.dispose();
     term._dD = term.onData((data) => {
-      if (term._mod && term._mod.shift) {
-        if (data === '\t') data = '\x1b[Z';
-        else if (/^\x1b[\[O][ABCD]$/.test(data)) data = '\x1b[1;2' + data[2];
-        else if (data.length === 1) data = data.toUpperCase();
-      }
-      if (term._mod && data.length === 1 && (term._mod.ctrl || term._mod.alt)) {
-        if (term._mod.ctrl) { const c = data.toUpperCase().charCodeAt(0); if (c >= 64 && c <= 95) data = String.fromCharCode(c - 64); }
-        if (term._mod.alt) data = '\x1b' + data;
-        term._mod.ctrl = term._mod.alt = false; term._mod.refresh();
-      }
       if (socket.readyState !== WebSocket.OPEN) { this._queue(id, data); return; }
       if (data.length === 1 && data >= ' ' && data <= '~' && term.buffer.active.type === 'normal' && false && this._predictOn()) {
         term.write(data); term._pred = (term._pred || 0) + 1;
