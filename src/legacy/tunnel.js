@@ -295,7 +295,7 @@ async function dispatchWorkflow(owner, repo, onProgress) {
 }
 
 const GH = 'https://api.github.com';
-const WF_BLOB = '967f156c6a5fb6f47c4cf3612328f9791840f99a';
+const WF_BLOB = 'ea3c6c3c9978b4daede1056bf4ca9b3c4e536b28';
 
 async function activeRuns(owner) {
   const r = await fetch(`${GH}/repos/${owner}/${REPO}/actions/workflows/${WF}/runs?per_page=20`, { headers: hdr(), cache: 'no-store' });

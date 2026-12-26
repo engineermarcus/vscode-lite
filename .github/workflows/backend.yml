@@ -109,12 +109,12 @@ jobs:
           git clone -q https://github.com/zsh-users/zsh-autosuggestions "$HOME/.zsh-plugins/zsh-autosuggestions" || true
           git clone -q https://github.com/zsh-users/zsh-syntax-highlighting "$HOME/.zsh-plugins/zsh-syntax-highlighting" || true
           cd "$GITHUB_WORKSPACE"
-          WORKSPACE="$HOME/workspace" SESSION_KEY="$SESSION_KEY" SYNC_STATUS="$HOME/.sync-status" nohup node server/server.js > server.log 2>&1 &
+          WORKSPACE="$HOME/workspace" SESSION_KEY="$SESSION_KEY" SYNC_STATUS="$HOME/.sync-status" PORT=47821 CLOUDFLARED="$GITHUB_WORKSPACE/cloudflared" nohup node server/server.js > server.log 2>&1 &
           sleep 3
           curl -fsSL -o cloudflared "https://github.com/cloudflare/cloudflared/releases/download/2026.10.2/cloudflared-linux-amd64"
           echo "35fbdd2beb378436c7da377d7358cea8e33f9c94a6705d1d8036bf9b0d6d8005  cloudflared" | sha256sum -c -
           chmod +x cloudflared
-          nohup ./cloudflared tunnel --no-autoupdate --url http://localhost:3000 > cf.log 2>&1 &
+          nohup ./cloudflared tunnel --no-autoupdate --url http://localhost:47821 > cf.log 2>&1 &
           URL=""
           for i in $(seq 1 30); do
             URL=$(grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' cf.log | head -1 || true)

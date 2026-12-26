@@ -383,7 +383,7 @@ export default function App() {
                 <div className="panel-tab" data-target="output">Output</div>
                 <div className="panel-tab" data-target="debug">Debug Console</div>
                 <div className="panel-tab active" data-target="terminal">Terminal</div>
-                <div className="panel-tab" data-target="ports">Ports <span className="tab-badge" id="ports-count">1</span></div>
+                <div className="panel-tab" data-target="ports">Ports <span className="tab-badge" id="ports-count">0</span></div>
               </div>
 
               {/* Terminal Session Tabs Switcher */}

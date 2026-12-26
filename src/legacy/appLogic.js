@@ -172,9 +172,7 @@ export async function bootApp() {
         // Restore open folders
         container.querySelectorAll(".tree-node").forEach(el => {
           if (el.dataset.path && openPaths.has(el.dataset.path)) {
-            el.classList.remove("collapsed");
-            const arrow = el.querySelector(".arrow");
-            if (arrow) { arrow.classList.remove("codicon-chevron-right"); arrow.classList.add("codicon-chevron-down"); }
+            el.click();
           }
         });
         updateFileDecorations();
@@ -252,12 +250,15 @@ export async function bootApp() {
           if (arrow) { arrow.classList.toggle("codicon-chevron-right", isCollapsed); arrow.classList.toggle("codicon-chevron-down", !isCollapsed); }
 
           // Lazy load subtree if empty
-          if (!isCollapsed && childrenContainer.children.length === 0 && (node.hasChildren ?? node.isDirectory)) {
+          if (!isCollapsed && !nodeEl.dataset.loading && childrenContainer.children.length === 0 && (node.hasChildren ?? node.isDirectory)) {
+            nodeEl.dataset.loading = '1';
             try {
               const res = await fetch(`/api/tree?dir=${encodeURIComponent(node.path)}`);
               const data = await res.json();
+              childrenContainer.innerHTML = '';
               renderTree(data.tree || [], childrenContainer, level + 1);
             } catch (err) {}
+            delete nodeEl.dataset.loading;
           }
 
           childrenContainer.style.display = isCollapsed ? "none" : "block";
@@ -267,7 +268,8 @@ export async function bootApp() {
           }
         });
       } else {
-        nodeEl.addEventListener("click", () => {
+        nodeEl.addEventListener("click", (e) => {
+          e.stopPropagation();
           openFileTab(node.path, node.name);
           closeMobileSidebar();
         });
@@ -754,11 +756,8 @@ export async function bootApp() {
         (data.ports || []).forEach(p => {
           const tr = document.createElement("tr");
           tr.style.borderBottom = "1px solid var(--border-subtle)";
-          tr.innerHTML = `
-            <td style="padding:6px 8px;"><span class="badge" style="background:#0e639c;">${escapeHtml(String(p.port))}</span></td>
-            <td style="padding:6px 8px; color:var(--text-muted);">${escapeHtml(String(p.protocol))}</td>
-            <td style="padding:6px 8px;"><a href="${/^https?:\/\//i.test(p.address) ? escapeHtml(p.address) : '#'}" target="_blank" rel="noopener noreferrer" style="color:var(--accent-color); text-decoration:none;">${escapeHtml(p.address)}</a></td>
-          `;
+          const link = /^https:\/\//.test(p.url) ? `<a href="${escapeHtml(p.url)}" target="_blank" rel="noopener noreferrer" style="color:var(--accent-color)">Open preview</a>` : 'Forwarding…';
+          tr.innerHTML = `<td style="padding:10px 8px;">${escapeHtml(String(p.port))}</td><td style="padding:10px 8px;">${escapeHtml(p.address)}</td><td style="padding:10px 8px;">${link}</td>`;
           tbody.appendChild(tr);
         });
       }

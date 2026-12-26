@@ -2078,3 +2078,19 @@ kbd {
   .welcome-actions, .welcome-buttons { justify-content: center; }
   div:has(> #shell-connect-btn) { bottom: calc(var(--nav-h) + 8px) !important; left: 8px !important; }
 }
+
+.m-keys, .m-toast { display: none; }
+.tree-children .tree-node { padding-left: 12px !important; }
+.tree-node { min-height: 34px; white-space: nowrap; }
+@media (max-width: 768px) {
+  .panel-header { display: flex; flex-wrap: wrap; height: auto !important; flex: none; }
+  .panel-tabs { width: 100%; overflow-x: auto; }
+  .terminal-tab-group { flex: 1; min-width: 0; overflow-x: auto; flex-wrap: nowrap; }
+  .terminal-tab-item { min-height: 36px; white-space: nowrap; }
+  #terminal-shell-name, .panel-actions-separator, .panel-actions-separator ~ * { display: none !important; }
+  .panel-actions .action-btn { min-width: 40px; min-height: 36px; }
+  .m-keys.show { display: flex; flex: none; gap: 6px; padding: 6px; overflow-x: auto; background: var(--bg-touchbar); }
+  .m-keys button { flex: none; min-width: 42px; height: 42px; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-input); color: var(--text-bright); font: 16px monospace; }
+  .m-toast.show { display: block; position: fixed; left: 12px; right: 12px; bottom: calc(var(--nav-h) + 12px); z-index: 1001; padding: 14px; border-radius: 10px; background: #0078d4; color: #fff; text-align: center; }
+}
+@media (max-width: 768px) { .panel-tabs { flex-wrap: nowrap !important; white-space: nowrap; scrollbar-width: none; } .panel-tab { flex: none; } }

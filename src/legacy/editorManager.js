@@ -164,7 +164,8 @@ class EditorManager {
           formatOnPaste: true,
           tabSize: this.tabSize,
           insertSpaces: true,
-          wordWrap: this.isWordWrapOn ? "on" : "off",
+          wordWrap: this.isWordWrapOn || window.innerWidth <= 768 ? "on" : "off",
+          ...(window.innerWidth <= 768 ? { minimap: { enabled: false }, lineNumbersMinChars: 3, glyphMargin: false, folding: false, lineDecorationsWidth: 6, lineHeight: 26, overviewRulerLanes: 0, scrollbar: { horizontal: "hidden" } } : {}),
           readOnly: false,
           folding: true,
           contextmenu: true

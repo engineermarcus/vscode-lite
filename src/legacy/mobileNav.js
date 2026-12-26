@@ -62,6 +62,9 @@ export function initMobileNav() {
     .observe(side, { attributes: true, attributeFilter: ['class'] });
   mark('editor');
 
+  addCodeKeys();
+  watchPorts();
+
   // hide the nav while the on-screen keyboard is up
   let full = window.innerHeight;
   const onResize = () => {
@@ -71,4 +74,55 @@ export function initMobileNav() {
   };
   window.visualViewport?.addEventListener('resize', onResize);
   window.addEventListener('orientationchange', () => { full = 0; });
+}
+
+const editor = () => window.monaco?.editor.getEditors().find((e) => e.hasTextFocus());
+
+function addCodeKeys() {
+  const bar = el('div', 'm-keys');
+  const type = (text) => (ed) => ed.trigger('keyboard', 'type', { text });
+  const cmd = (id) => (ed) => ed.trigger('keys', id, null);
+  const keys = [['Tab', cmd('tab')], ...['{', '(', '[', '"', "'", '=', ';', '<', '>', '/', '.', ':'].map((c) => [c, type(c)]),
+    ['←', cmd('cursorLeft')], ['→', cmd('cursorRight')], ['↑', cmd('cursorUp')], ['↓', cmd('cursorDown')],
+    ['Undo', cmd('undo')], ['Redo', cmd('redo')], ['//', cmd('editor.action.commentLine')], ['Suggest', cmd('editor.action.triggerSuggest')]];
+  for (const [text, run] of keys) {
+    const b = el('button'); b.textContent = text; let x = 0;
+    b.onpointerdown = (e) => { e.preventDefault(); x = e.clientX; };
+    b.onpointerup = (e) => { const ed = editor(); if (ed && Math.abs(e.clientX - x) < 10) run(ed); };
+    bar.append(b);
+  }
+  $('#app').insertBefore(bar, $('.m-nav'));
+  const sync = () => setTimeout(() => bar.classList.toggle('show', !!editor()), 50);
+  document.addEventListener('focusin', sync);
+  document.addEventListener('focusout', sync);
+
+  // pinch to zoom the code
+  let gap = 0, size = 16;
+  const dist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  const box = $('.editor-container');
+  box?.addEventListener('touchstart', (e) => { if (e.touches.length === 2) { gap = dist(e.touches); size = window.monaco?.editor.getEditors()[0]?.getRawOptions().fontSize || 16; } }, { passive: true });
+  box?.addEventListener('touchmove', (e) => {
+    if (e.touches.length !== 2 || !gap) return;
+    const fontSize = Math.round(Math.min(26, Math.max(11, size * dist(e.touches) / gap)));
+    window.monaco?.editor.getEditors().forEach((ed) => ed.updateOptions({ fontSize, lineHeight: Math.round(fontSize * 1.6) }));
+  }, { passive: true });
+}
+
+function watchPorts() {
+  const seen = new Set();
+  const toast = el('a', 'm-toast'); toast.target = '_blank'; toast.rel = 'noopener noreferrer';
+  document.body.append(toast);
+  setInterval(async () => {
+    if ($('#shell-connect-btn')?.textContent.includes('online') !== true) return;
+    try {
+      const { ports = [] } = await (await fetch('/api/ports', { cache: 'no-store' })).json();
+      tap('#btn-refresh-ports');
+      for (const p of ports) {
+        if (!/^https:/.test(p.url) || seen.has(p.url)) continue;
+        seen.add(p.url);
+        toast.href = p.url; toast.textContent = `Port ${p.port} is live. Tap to open`;
+        toast.classList.add('show'); setTimeout(() => toast.classList.remove('show'), 12000);
+      }
+    } catch {}
+  }, 5000);
 }

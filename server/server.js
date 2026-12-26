@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process';
 import express from 'express';
 import http from 'http';
 import fs from 'fs';
@@ -186,14 +187,32 @@ app.post('/api/replace', h(async (req, res) => {                // GUESS: body h
 
 app.post('/api/check-syntax', (req, res) => res.json({ errors: [], diagnostics: [] })); // STUB
 
-app.get('/api/ports', h(async (req, res) => {                   // GUESS
+// auto port forwarding: each dev server gets its own quick tunnel
+const PORT = +process.env.PORT || 3000;
+const NOFWD = new Set([PORT, 3306, 5432, 6379, 9229, 11211, 27017]);
+const fwd = new Map();
+let listening = [];
+async function scanPorts() {
   let out = '';
-  try { out = (await run('ss', ['-ltnH'])).stdout; } catch {}
-  const ports = out.split('\n').filter(Boolean).map(l => {
-    const a = l.trim().split(/\s+/)[3] || ''; return { port: +a.split(':').pop(), address: a };
-  });
-  res.json({ ports });
-}));
+  try { out = (await run('ss', ['-ltnH'])).stdout; } catch { return; }
+  const found = new Map();
+  for (const l of out.split('\n').filter(Boolean)) {
+    const address = l.trim().split(/\s+/)[3] || ''; const port = +address.split(':').pop();
+    if (port >= 1024 && !(port >= 20240 && port <= 20300) && !NOFWD.has(port)) found.set(port, address);
+  }
+  for (const [port, f] of fwd) if (!found.has(port)) { f.proc.kill(); fwd.delete(port); }
+  const bin = process.env.CLOUDFLARED;
+  for (const port of found.keys()) {
+    if (fwd.has(port) || fwd.size >= 5 || !bin || !fs.existsSync(bin)) continue;
+    const proc = spawn(bin, ['tunnel', '--no-autoupdate', '--url', `http://localhost:${port}`, '--http-host-header', `localhost:${port}`]);
+    const f = { proc, url: '' }; fwd.set(port, f);
+    proc.stderr.on('data', d => { f.url ||= String(d).match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/)?.[0] || ''; });
+    proc.on('error', () => fwd.delete(port)).on('exit', () => { if (fwd.get(port) === f) fwd.delete(port); });
+  }
+  listening = [...found].map(([port, address]) => ({ port, address }));
+}
+setInterval(scanPorts, 4000);
+app.get('/api/ports', (req, res) => res.json({ ports: listening.map(p => ({ ...p, protocol: 'http', url: fwd.get(p.port)?.url || '' })) }));
 
 app.get('/api/system/info', (req, res) =>                       // STUB
   res.json({ runtimes: [{ name: 'Node.js', version: process.version }], node: process.version }));
@@ -327,4 +346,4 @@ wss.on('connection', (ws, req) => {
   });
 });
 
-server.listen(3000, () => console.log('listening on 3000, root', ROOT));
+server.listen(PORT, () => console.log('listening on', PORT, 'root', ROOT));
