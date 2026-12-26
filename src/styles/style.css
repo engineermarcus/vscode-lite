@@ -2131,3 +2131,10 @@ kbd {
   background: #1e3a5f; color: #fff; font-size: 12px; text-decoration: none; cursor: pointer;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
+
+.upload-card { pointer-events: auto; width: min(320px, calc(100vw - 28px)); padding: 10px 12px; border-radius: 6px; background: var(--bg-sidebar); border: 1px solid #3b82f6; font-size: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.6); }
+.upload-card.failed { border-color: #f14c4c; }
+.upload-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.upload-card progress { width: 100%; height: 8px; margin: 6px 0; accent-color: #3b82f6; }
+.upload-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.upload-row button { background: none; border: 1px solid #555; border-radius: 4px; color: inherit; padding: 5px 10px; cursor: pointer; }

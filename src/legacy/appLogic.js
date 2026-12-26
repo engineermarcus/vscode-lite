@@ -3,6 +3,7 @@ import { TerminalManager } from './terminalManager.js';
 import { baseReady, getBase } from './tunnel.js';
 import './connectButton.js';
 import { initKeyBar } from './keyBars.js';
+import { uploadWithProgress } from './uploadProgress.js';
 
 // Backend base URL, injected at build time from .env (see .env.example).
 // Relative "/api/..." calls made anywhere below are transparently rewritten
@@ -2195,24 +2196,18 @@ export async function bootApp() {
   });
 
   async function uploadFiles(files) {
+    await baseReady;
     let done = 0;
-    for (const file of files) {
-      showToast(`Adding ${file.name}...`, "info", 1500);
-      const url = `/api/upload-raw?path=${encodeURIComponent("uploads/" + file.name)}`;
-      const send = (extra = "") => fetch(url + extra, { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: file });
-      try {
-        let res = await send();
-        if (res.status === 409) {
-          if (!confirm(`"uploads/${file.name}" already exists. Replace it?`)) continue;
-          res = await send("&overwrite=1");
-        }
-        if (!res.ok) throw new Error(`server said ${res.status}`);
-        done++;
-      } catch (e) {
-        showToast(`Could not add ${file.name}: ${e.message}`, "error");
-      }
+    for (const [i, file] of files.entries()) {
+      const label = files.length > 1 ? `${file.name} (${i + 1} of ${files.length})` : file.name;
+      const send = (extra = "") => uploadWithProgress({
+        url: `${getBase().http}/api/upload-raw?path=${encodeURIComponent("uploads/" + file.name)}${extra}`,
+        key: getBase().key, file, label
+      });
+      let code = await send();
+      if (code === 409 && confirm(`"uploads/${file.name}" already exists. Replace it?`)) code = await send("&overwrite=1");
+      if (code >= 200 && code < 300) { done++; await loadTree(); }
     }
-    if (done) { showToast(`Added ${done} file(s) to uploads/`, "success"); await loadTree(); }
   }
 
   document.getElementById("btn-add-local")?.addEventListener("click", () => fileInput?.click());
