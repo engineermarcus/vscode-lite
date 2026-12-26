@@ -1,4 +1,7 @@
 import { attachTermSelect } from './termSelect.js';
+import { attachLocalEcho } from './localEcho.js';
+
+const PAGE = Math.random().toString(36).slice(2, 12);
 import { Terminal } from '@xterm/xterm';
 import { getBase } from './tunnel.js';
 import { FitAddon } from '@xterm/addon-fit';
@@ -219,6 +222,7 @@ class TerminalManager {
     term.open(body);
     const selApi = attachTermSelect(term, body);
     term._sel = selApi;
+    term._echo = attachLocalEcho(term);
     this.terminals.set(id, term);
     this.fitAddons.set(id, fitAddon);
 
@@ -240,8 +244,11 @@ class TerminalManager {
           this.openSocket(tid, t, this.fitAddons.get(tid));
         });
       };
-      window.addEventListener('online', this._wake);
-      document.addEventListener('visibilitychange', () => { if (!document.hidden) this._wake(); });
+      // after a network change an "open" socket is often dead: probe it right away
+      const probe = () => { this._wake(); this.sockets.forEach((sk) => sk._probe?.()); };
+      window.addEventListener('online', probe);
+      navigator.connection?.addEventListener?.('change', probe);
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) probe(); });
     }
     if (!getBase().tunnel) {
       this.sockets.delete(id);
@@ -253,7 +260,10 @@ class TerminalManager {
       const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
       return `${protocol}//${window.location.host}`;
     })();
-    const wsUrl = `${wsBase.replace(/\/$/, "")}/ws/terminal?k=${encodeURIComponent(getBase().key || '')}&s=${encodeURIComponent(this.clientId() + '-' + id)}`;
+    const st = this._state(id);
+    const resume = st.epoch ? `&e=${st.epoch}&from=${st.pos}` : '';
+    const wsUrl = `${wsBase.replace(/\/$/, "")}/ws/terminal?k=${encodeURIComponent(getBase().key || '')}&s=${encodeURIComponent(this.clientId() + '-' + id)}&p=${PAGE}${resume}`;
+    st.ready = false;
     const socket = new WebSocket(wsUrl);
     console.log('[term] ws', new URL(wsUrl).origin, 'tunnel:', getBase().tunnel);
     socket.addEventListener('open', () => console.log('[term] open'));
@@ -267,37 +277,49 @@ class TerminalManager {
       }, this._backoff(id));
     });
 
+    // replace a dead socket without waiting for the browser to notice
+    const drop = () => {
+      if (this.sockets.get(id) !== socket || this.terminals.get(id) !== term) return;
+      clearInterval(socket._hb); clearTimeout(socket._probeT);
+      try { socket.close(); } catch {}
+      this.openSocket(id, term, fitAddon);
+    };
+    const connectT = setTimeout(drop, 10000);
+    socket.addEventListener('close', () => { clearTimeout(connectT); clearInterval(socket._hb); clearTimeout(socket._probeT); st.ready = false; });
+    socket._probe = () => {
+      if (!socket._live || socket.readyState !== WebSocket.OPEN) return;
+      const sent = Date.now();
+      socket.send('{"type":"ping"}');
+      clearTimeout(socket._probeT);
+      socket._probeT = setTimeout(() => { if (socket._last < sent) drop(); }, 6000);
+    };
+
     socket.onopen = () => {
+      clearTimeout(connectT);
       this._rt && this._rt.delete(id);
       socket._last = Date.now();
-      socket._hb = setInterval(() => {
-        if (socket._hbOk && Date.now() - socket._last > 50000 && this.sockets.get(id) === socket) {
-          clearInterval(socket._hb);
-          try { socket.close(); } catch {}
-          this.openSocket(id, term, fitAddon);
-        }
-      }, 10000);
-      socket.addEventListener('close', () => clearInterval(socket._hb));
-      this._flush(id, socket);
+      socket._hb = setInterval(() => socket._probe(), 8000);
       setTimeout(() => {
         fitAddon.fit();
         const { cols, rows } = term;
-        socket.send(JSON.stringify({ type: "resize", cols, rows }));
+        if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: "resize", cols, rows }));
       }, 100);
     };
 
     socket.onmessage = (event) => {
       socket._last = Date.now();
-      if (typeof event.data === 'string' && event.data.includes('"hb"')) socket._hbOk = true;
       try {
         const msg = JSON.parse(event.data);
         if (msg.type === "output") {
-          this._unpredict(term); term.write(msg.data);
+          st.pos += msg.data.length; term.write(msg.data);
         } else if (msg.type === "session") {
-          if (msg.replay) term.reset();
+          if (msg.replay) { term._echo.reset(); term.reset(); }
+          this._ready(st, socket, msg);
           const shellName = msg.shell || "bash";
           this.updateTerminalTabName(id, shellName);
           this.renderTabs();
+        } else if (msg.type === "ack") {
+          st.pending = st.pending.filter((x) => x.n > msg.n);
         } else if (msg.type === "exit") {
           (this._exited ||= new Set()).add(id);
           term.write("\r\n\x1b[90m[Process completed]\x1b[0m\r\n");
@@ -308,16 +330,7 @@ class TerminalManager {
     };
 
     if (term._dD) term._dD.dispose();
-    term._dD = term.onData((data) => {
-      if (socket.readyState !== WebSocket.OPEN) { this._queue(id, data); return; }
-      if (data.length === 1 && data >= ' ' && data <= '~' && term.buffer.active.type === 'normal' && false && this._predictOn()) {
-        term.write(data); term._pred = (term._pred || 0) + 1;
-        clearTimeout(term._predT); term._predT = setTimeout(() => this._unpredict(term), 700);
-      }
-      if (socket.readyState === WebSocket.OPEN) {
-        socket.send(JSON.stringify({ type: "input", data }));
-      }
-    });
+    term._dD = term.onData((data) => this._send(id, data));
 
     if (term._rD) term._rD.dispose();
     term._rD = term.onResize(({ cols, rows }) => {
@@ -334,30 +347,35 @@ class TerminalManager {
     return Math.min(10000, 400 * 2 ** Math.min(n, 5)) * (0.6 + Math.random() * 0.8);
   }
 
-  _queue(id, data) {
-    const q = (this._q ||= new Map());
-    const a = q.get(id) || [];
-    a.push({ t: Date.now(), data });
-    q.set(id, a.slice(-300));
+  _state(id) {
+    const m = (this._st ||= new Map());
+    if (!m.has(id)) m.set(id, { epoch: '', pos: 0, seq: 0, pending: [], ready: false });
+    return m.get(id);
   }
 
-  _flush(id, socket) {
-    const a = this._q && this._q.get(id);
-    if (!a) return;
-    this._q.delete(id);
-    const d = a.filter(x => Date.now() - x.t < 20000).map(x => x.data).join('');
-    if (d) socket.send(JSON.stringify({ type: 'input', data: d }));
+  // every keystroke is numbered and kept until the server confirms it
+  _send(id, data) {
+    const st = this._state(id), socket = this.sockets.get(id);
+    this.terminals.get(id)?._echo?.input(data);
+    const item = { n: ++st.seq, t: Date.now(), data };
+    st.pending = [...st.pending, item].slice(-500);
+    if (st.ready && socket?.readyState === WebSocket.OPEN) this._push(st, socket, item);
   }
 
-  _predictOn() {
-    try { return localStorage.getItem('term_predict') !== '0'; } catch { return true; }
+  _push(st, socket, item) {
+    socket.send(JSON.stringify({ type: 'input', data: item.data, n: item.n }));
+    if (!socket._live) st.pending = st.pending.filter((x) => x !== item); // old server: no acks
   }
 
-  _unpredict(term) {
-    if (!term._pred) return;
-    clearTimeout(term._predT);
-    const n = term._pred; term._pred = 0;
-    term.write('\x1b[' + n + 'D\x1b[' + n + 'P');
+  _ready(st, socket, msg) {
+    // never replay old keystrokes into a different shell
+    if (st.epoch && st.epoch !== msg.epoch) st.pending = [];
+    socket._live = !!msg.epoch;
+    st.epoch = msg.epoch || '';
+    st.pos = msg.pos || 0;
+    st.ready = true;
+    st.pending = st.pending.filter((x) => x.n > (msg.ack || 0) && Date.now() - x.t < 60000);
+    st.pending.slice().forEach((x) => this._push(st, socket, x));
   }
 
   clientId() {
@@ -383,7 +401,7 @@ class TerminalManager {
     this.terminals.forEach((term, id) => {
       const s = this.sockets.get(id);
       if (s && (s.readyState === WebSocket.OPEN || s.readyState === WebSocket.CONNECTING)) return;
-      term.write('\x1b[32m> Connecting terminal...\x1b[0m\r\n');
+      if (!this._state(id).epoch) term.write('\x1b[32m> Connecting terminal...\x1b[0m\r\n');
       this.openSocket(id, term, this.fitAddons.get(id));
     });
   }
@@ -432,24 +450,12 @@ class TerminalManager {
     if (!this.activeId || !this.sockets.has(this.activeId)) {
       this.createTerminal();
     }
-    const socket = this.sockets.get(this.activeId);
-    if (socket && socket.readyState === WebSocket.OPEN) {
-      socket.send(JSON.stringify({ type: "input", data: cmd + "\n" }));
-    } else {
-      setTimeout(() => {
-        const s = this.sockets.get(this.activeId);
-        if (s && s.readyState === WebSocket.OPEN) {
-          s.send(JSON.stringify({ type: "input", data: cmd + "\n" }));
-        }
-      }, 300);
-    }
+    this._send(this.activeId, cmd + "\n");
     this.switchTo(this.activeId);
   }
 
   sendKey(key) {
     if (!this.activeId || !this.sockets.has(this.activeId)) return;
-    const socket = this.sockets.get(this.activeId);
-    if (!socket || socket.readyState !== WebSocket.OPEN) return;
 
     let data = key;
     if (key === "Tab") data = "\t";
@@ -464,21 +470,18 @@ class TerminalManager {
     else if (key === "Right") data = "\x1b[C";
     else if (key === "Left") data = "\x1b[D";
 
-    socket.send(JSON.stringify({ type: "input", data }));
+    this._send(this.activeId, data);
   }
 
   // Sends a real Ctrl+<letter> combo (e.g. "a" -> Ctrl-A, ASCII 0x01) to the
   // active terminal, matching what a physical keyboard's Ctrl key would send.
   sendCtrlCombo(letter) {
     if (!this.activeId || !this.sockets.has(this.activeId)) return;
-    const socket = this.sockets.get(this.activeId);
-    if (!socket || socket.readyState !== WebSocket.OPEN) return;
     if (!letter || letter.length !== 1) return;
 
     const code = letter.toUpperCase().charCodeAt(0) - 64; // A=1 .. Z=26
     if (code < 1 || code > 26) return;
-    const data = String.fromCharCode(code);
-    socket.send(JSON.stringify({ type: "input", data }));
+    this._send(this.activeId, String.fromCharCode(code));
   }
 
   fitActive() {
@@ -507,6 +510,7 @@ class TerminalManager {
     if (term) term.dispose();
     this.terminals.delete(id);
     this.fitAddons.delete(id);
+    this._st?.delete(id);
     this.terminalNames.delete(id);
 
     const socket = this.sockets.get(id);

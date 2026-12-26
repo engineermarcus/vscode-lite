@@ -5,7 +5,11 @@ mkdir -p ${HISTFILE:h}
 setopt AUTO_CD HIST_IGNORE_DUPS HIST_IGNORE_SPACE SHARE_HISTORY PROMPT_SUBST
 autoload -Uz compinit && compinit -u -q
 
+# folders blue and ending in /, programs green, links cyan
+export LS_COLORS='di=1;34:ex=1;32:ln=1;36:*.zip=1;31:*.gz=1;31:*.apk=1;31:*.png=35:*.jpg=35:*.svg=35:*.md=33:*.json=33'
+alias ls='ls --color=auto -F' grep='grep --color=auto'
 alias ll='ls -alF' la='ls -A' l='ls -CF'
+zstyle ':completion:*' list-colors ${(s.:.)LS_COLORS}
 
 for p in zsh-autosuggestions zsh-syntax-highlighting; do
   [ -f "$HOME/.zsh-plugins/$p/$p.zsh" ] && source "$HOME/.zsh-plugins/$p/$p.zsh"

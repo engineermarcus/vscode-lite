@@ -282,7 +282,7 @@ app.get('/api/sync-status', (req, res) => {
 });
 
 const server = http.createServer(app);
-const wss = new WebSocketServer({ noServer: true });
+const wss = new WebSocketServer({ noServer: true, perMessageDeflate: { threshold: 1024 } });
 server.on('upgrade', (req, sock, head) => {
   const u = new URL(req.url, 'http://x');
   if (u.pathname !== '/ws/terminal' || !okKey(u.searchParams.get('k'))) return sock.destroy();
@@ -321,7 +321,8 @@ const persist = (sid, S) => {
 };
 setInterval(() => { for (const [sid, S] of sessions) persist(sid, S); }, 5000).unref();
 wss.on('connection', (ws, req) => {
-  const sid = new URL(req.url, 'http://x').searchParams.get('s') || '';
+  const q = new URL(req.url, 'http://x').searchParams;
+  const sid = q.get('s') || '', page = q.get('p') || '';
   if (!/^[\w-]{1,80}$/.test(sid)) return ws.close();
   let S = sessions.get(sid);
   let replay = !!S;
@@ -346,10 +347,10 @@ wss.on('connection', (ws, req) => {
     const p = box
       ? pty.spawn('docker', ['exec', '-it', '-w', cwd, ...Object.entries(vars).flatMap(([k, v]) => ['-e', `${k}=${v}`]), BOX, 'zsh'], opts)
       : pty.spawn(shell, [], opts);
-    S = { p, buf, box, ws: null, timer: null, shell: box ? 'zsh' : path.basename(shell) };
+    S = { p, buf, box, total: buf.length, epoch: crypto.randomUUID(), page: '', ack: 0, ws: null, timer: null, shell: box ? 'zsh' : path.basename(shell) };
     sessions.set(sid, S);
     p.onData(d => {
-      S.buf = (S.buf + d).slice(-MAXBUF); S.dirty = true;
+      S.buf = (S.buf + d).slice(-MAXBUF); S.total += d.length; S.dirty = true;
       if (S.ws && S.ws.readyState === 1) S.ws.send(JSON.stringify({ type: 'output', data: d }));
     });
     p.onExit(() => {
@@ -363,13 +364,24 @@ wss.on('connection', (ws, req) => {
   S.ws = ws;
   ws._miss = 0; ws.on('pong', () => { ws._miss = 0; });
   const send = o => ws.readyState === 1 && ws.send(JSON.stringify(o));
-  send({ type: 'session', shell: S.shell, replay });
-  if (replay && S.buf) send({ type: 'output', data: S.buf });
+  if (S.page !== page) { S.page = page; S.ack = 0; }
+  // a client that already has most of the screen only gets what it missed
+  const from = Number(q.get('from') ?? NaN), start = S.total - S.buf.length;
+  const resume = q.get('e') === S.epoch && from >= start && from <= S.total;
+  if (resume) replay = false;
+  const data = resume ? S.buf.slice(from - start) : (replay ? S.buf : '');
+  send({ type: 'session', shell: S.shell, replay, epoch: S.epoch, ack: S.ack, pos: S.total - data.length });
+  if (data) send({ type: 'output', data });
   const ping = setInterval(() => { if (ws.readyState === 1) ws.ping(); }, 30000);
   ws.on('message', m => {
     try {
       const j = JSON.parse(m);
-      if (j.type === 'input') S.p.write(String(j.data));
+      if (j.type === 'input') {
+        if (j.n) {
+          if (j.n > S.ack) { S.ack = j.n; S.p.write(String(j.data)); }   // a resend is written once
+          send({ type: 'ack', n: S.ack });
+        } else S.p.write(String(j.data));
+      } else if (j.type === 'ping') send({ type: 'pong' });
       else if (j.type === 'resize') S.p.resize(Math.max(2, j.cols | 0), Math.max(2, j.rows | 0));
     } catch {}
   });
