@@ -2198,12 +2198,12 @@ export async function bootApp() {
     let done = 0;
     for (const file of files) {
       showToast(`Adding ${file.name}...`, "info", 1500);
-      const url = `/api/upload-raw?path=${encodeURIComponent(file.name)}`;
+      const url = `/api/upload-raw?path=${encodeURIComponent("uploads/" + file.name)}`;
       const send = (extra = "") => fetch(url + extra, { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: file });
       try {
         let res = await send();
         if (res.status === 409) {
-          if (!confirm(`"${file.name}" already exists. Replace it?`)) continue;
+          if (!confirm(`"uploads/${file.name}" already exists. Replace it?`)) continue;
           res = await send("&overwrite=1");
         }
         if (!res.ok) throw new Error(`server said ${res.status}`);
@@ -2212,7 +2212,7 @@ export async function bootApp() {
         showToast(`Could not add ${file.name}: ${e.message}`, "error");
       }
     }
-    if (done) { showToast(`Added ${done} file(s)`, "success"); await loadTree(); }
+    if (done) { showToast(`Added ${done} file(s) to uploads/`, "success"); await loadTree(); }
   }
 
   document.getElementById("btn-add-local")?.addEventListener("click", () => fileInput?.click());
