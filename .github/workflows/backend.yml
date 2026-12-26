@@ -90,16 +90,19 @@ jobs:
           nohup bash -c '
             cd "$HOME/workspace" || exit 1
             while true; do
-              sleep 30
+              sleep 10
               find . -path ./.git -prune -o -type f -size +90M -printf "/%P\n" > .git/info/exclude
-              bash "$HOME/nested.sh" hide; git add -A; bash "$HOME/nested.sh" show
-              if ! git diff --cached --quiet; then
-                if git commit -qm autosave && git push -q origin main 2> "$HOME/.sync-err"; then
+              bash "$HOME/nested.sh" hide; git add -A
+              git diff --cached --quiet || git commit -qm autosave
+              if [ "$(git rev-list --count origin/main..HEAD 2>/dev/null)" != 0 ]; then
+                if git push -q origin HEAD:main 2> "$HOME/.sync-err" || { git fetch -q origin main && git rebase -q -X theirs origin/main 2> "$HOME/.sync-err" && git push -q origin HEAD:main 2> "$HOME/.sync-err"; }; then
                   echo OK > "$HOME/.sync-status"
                 else
+                  git rebase --abort 2>/dev/null
                   echo "FAIL $(tr "\n" " " < "$HOME/.sync-err" | head -c 200)" > "$HOME/.sync-status"
                 fi
               fi
+              bash "$HOME/nested.sh" show
             done' > "$HOME/autosave.log" 2>&1 &
           sudo apt-get install -y zsh > /dev/null || true
           mkdir -p "$HOME/.zsh-plugins"
@@ -145,4 +148,5 @@ jobs:
         run: |
           cd "$HOME/workspace" 2>/dev/null || exit 0
           bash "$HOME/nested.sh" hide; git add -A; bash "$HOME/nested.sh" show
-          git diff --cached --quiet || { git commit -qm "save on shutdown"; git push -q origin main || true; }
+          git diff --cached --quiet || git commit -qm "save on shutdown"
+          bash "$HOME/nested.sh" hide; git push -q origin HEAD:main || { git fetch -q origin main && git rebase -q -X theirs origin/main && git push -q origin HEAD:main; }; bash "$HOME/nested.sh" show

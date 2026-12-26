@@ -140,6 +140,7 @@ function startMonitor() {
   let last = 'OK';
   mon = setInterval(async () => {
     if (!state.tunnel) return clearInterval(mon);
+    if (navigator.onLine === false) return;
     if (!(await alive(state.http, state.key))) {
       if (++miss < 3) return;
       clearInterval(mon);
@@ -147,7 +148,7 @@ function startMonitor() {
       state.ws = '';
       state.tunnel = false;
       state.key = '';
-      emit('Shell stopped (runner ended or 5h limit). Tap Connect shell.', 'error');
+      emit('Shell stopped (runner ended or 5h limit). Reconnecting...', 'error');
       window.dispatchEvent(new Event('tunnel-lost'));
       return;
     }
@@ -294,7 +295,7 @@ async function dispatchWorkflow(owner, repo, onProgress) {
 }
 
 const GH = 'https://api.github.com';
-const WF_BLOB = 'e575bcf4d03b260c9a59c3862633e1b193eb5e28';
+const WF_BLOB = '967f156c6a5fb6f47c4cf3612328f9791840f99a';
 
 async function activeRuns(owner) {
   const r = await fetch(`${GH}/repos/${owner}/${REPO}/actions/workflows/${WF}/runs?per_page=20`, { headers: hdr(), cache: 'no-store' });

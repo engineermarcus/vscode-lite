@@ -550,7 +550,7 @@ export default function App() {
             </div>
             <div>
               <div style={{ fontWeight: '600', fontSize: '12px', marginBottom: '6px' }}>Auto Save</div>
-              <select id="select-auto-save" className="git-input" defaultValue="off" style={{ height: '32px', padding: '4px 8px' }}>
+              <select id="select-auto-save" className="git-input" defaultValue="afterDelay" style={{ height: '32px', padding: '4px 8px' }}>
                 <option value="off">Off (Manual Save with Ctrl+S)</option>
                 <option value="afterDelay">After 1 Second Delay</option>
                 <option value="onFocusChange">On Window Focus Change</option>

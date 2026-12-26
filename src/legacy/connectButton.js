@@ -193,7 +193,11 @@ window.addEventListener('github-auth-change', () => {
 
 enforceLogin();
 
-window.addEventListener('tunnel-lost', () => { busy = false; updateUI(); });
+window.addEventListener('tunnel-lost', () => {
+  busy = false;
+  updateUI();
+  setTimeout(() => { if (getToken()) btn.click(); }, 3000);
+});
 
 // ---- connect overlay (shown over the terminal while the shell is offline) ----
 (() => {

@@ -36,7 +36,7 @@ export async function bootApp() {
   let fileTreeData = [];
   let allFilesList = []; // for Quick Open
   let gitData = { isGit: false, branch: "main", ahead: 0, behind: 0, staged: [], unstaged: [], untracked: [] };
-  let autoSaveMode = localStorage.getItem("vscode-lite-autosave") || "off";
+  let autoSaveMode = localStorage.getItem("vscode-lite-autosave") || "afterDelay";
   let autoSaveTimer = null;
   let contextTarget = { path: null, isDir: false };
 
