@@ -2046,3 +2046,35 @@ kbd {
   -webkit-tap-highlight-color: transparent;
 }
 .xterm-helper-textarea { -webkit-user-select: text; user-select: text; }
+
+/* ---- thumb-first mobile layout ---- */
+.m-nav, .m-sheet, .m-shell { display: none; }
+@media (max-width: 768px) {
+  :root { --activitybar-width: 0px; --nav-h: calc(56px + env(safe-area-inset-bottom, 0px)); }
+  .activitybar { width: 0; min-width: 0; overflow: hidden; visibility: hidden; border: 0; }
+  .statusbar, .mobile-view-switch, .shortcuts-list, .titlebar-left { display: none !important; }
+  .titlebar-right > .titlebar-action-btn:not(#btn-quick-run) { display: none; }
+  .titlebar-right { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+  #btn-quick-run { min-width: 44px; min-height: 34px; }
+  .m-shell { display: block; max-width: 150px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+    padding: 6px 12px; border: 1px solid var(--border-color); border-radius: 14px; background: var(--bg-input); color: var(--text-bright); font-size: 12px; }
+  .m-nav { display: flex; flex: none; height: var(--nav-h); padding-bottom: env(safe-area-inset-bottom, 0px);
+    border-top: 1px solid var(--border-color); background: var(--bg-touchbar); }
+  .m-nav button, .m-grid button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+    flex: 1; border: 0; background: none; color: inherit; color: var(--text-bright); font-size: 11px; }
+  .m-nav button { opacity: .6; }
+  .m-nav button.on { opacity: 1; box-shadow: inset 0 2px 0 #0078d4; }
+  .m-nav .codicon, .m-grid .codicon { font-size: 22px; }
+  body.kb-open .m-nav { display: none; }
+  .sidebar { left: 0; width: 100vw; max-width: none; bottom: var(--nav-h); }
+  .m-sheet.open { display: flex; align-items: flex-end; position: fixed; inset: 0; z-index: 1000; background: rgba(0,0,0,.5); }
+  .m-grid { display: grid; grid-template-columns: repeat(3, 1fr); width: 100%; padding: 12px 8px calc(12px + env(safe-area-inset-bottom, 0px));
+    background: var(--bg-touchbar); border-radius: 16px 16px 0 0; }
+  .m-grid button { min-height: 76px; }
+}
+@media (max-width: 768px) {
+  .m-nav { position: relative; z-index: 30; }
+  .titlebar { padding-right: 8px; }
+  .welcome-actions, .welcome-buttons { justify-content: center; }
+  div:has(> #shell-connect-btn) { bottom: calc(var(--nav-h) + 8px) !important; left: 8px !important; }
+}

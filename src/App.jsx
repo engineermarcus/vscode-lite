@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { bootApp } from './legacy/appLogic.js';
+import { initMobileNav } from './legacy/mobileNav.js';
 
 /**
  * This markup is a direct JSX port of the original VS Code Lite index.html.
@@ -15,6 +16,7 @@ import { bootApp } from './legacy/appLogic.js';
 export default function App() {
   useEffect(() => {
     bootApp();
+    initMobileNav();
   }, []);
 
   return (
