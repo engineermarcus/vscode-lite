@@ -49,31 +49,80 @@ export function attachTermSelect(term, host) {
   };
   const flash = (btn, txt) => { const o = btn.textContent; btn.textContent = txt; setTimeout(() => (btn.textContent = o), 900); };
 
-  async function copySel() { const t = term.getSelection(); if (t.trim()) await toClip(t); term.clearSelection(); hide(); }
+  async function copySel() { const t = term.getSelection(); if (t.trim()) await toClip(t); setMode(false); }
   async function paste() {
     let t = '';
     try { t = await navigator.clipboard.readText(); } catch { t = window.prompt('Paste here') || ''; }
     if (t) term.paste(t);
-    term.clearSelection(); hide();
+    setMode(false);
   }
 
+  const allRange = () => {
+    const b = term.buffer.active;
+    let first = -1, last = -1;
+    for (let i = 0; i < b.length; i++) {
+      const l = b.getLine(i);
+      if (!l) continue;
+      if (l.translateToString(true).trim().length > 0) {
+        if (first === -1) first = i;
+        last = i;
+      }
+    }
+    return first === -1 ? null : [first, last];
+  };
+  const selectAll = () => {
+    const rg = allRange();
+    if (!rg) { term.clearSelection(); hide(); return; }
+    const [first, last] = rg;
+    // Deferring past the button click avoids xterm/WebView clearing the selection in the same turn.
+    requestAnimationFrame(() => {
+      term.selectLines(first, last);
+      show();
+      placeHandles();
+    });
+  };
   const mk = (l, f, st) => {
     const b = document.createElement('button');
+    b.type = 'button';
     b.textContent = l;
-    b.style.cssText = 'padding:9px 13px;border:0;border-radius:8px;background:#3b4252;color:#fff;font:600 13px sans-serif;' + (st || '');
-    b.addEventListener('pointerdown', e => e.preventDefault());
-    b.addEventListener('click', () => f(b));
+    b.style.cssText = 'padding:9px 13px;border:0;border-radius:8px;background:#3b4252;color:#fff;font:600 13px sans-serif;touch-action:manipulation;' + (st || '');
+    for (const ev of ['pointerdown', 'mousedown', 'touchstart', 'touchmove', 'touchend']) {
+      b.addEventListener(ev, (e) => {
+        e.stopPropagation();
+        if (ev === 'pointerdown' || ev === 'mousedown') e.preventDefault();
+      }, { passive: false });
+    }
+    b.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      f(b);
+    });
     return b;
   };
 
   let modeBtn = null;
+  let prevTouchAction = '';
+  const paintBtn = () => {
+    if (!modeBtn) return;
+    modeBtn.classList.toggle('on', mode);
+  };
   const setMode = (v) => {
     mode = v;
-    if (modeBtn) modeBtn.style.background = mode ? '#2563eb' : '#3b4252';
-    if (!mode) { term.clearSelection(); hide(); }
+    if (mode) {
+      prevTouchAction = host.style.touchAction;
+      host.style.touchAction = 'none';
+      show();
+    } else {
+      host.style.touchAction = prevTouchAction;
+      term.clearSelection();
+      hide();
+    }
+    paintBtn();
   };
   const api = {
     toggle: (btn) => { modeBtn = btn || modeBtn; setMode(!mode); return mode; },
+    isActive: () => mode,
+    syncButton: (btn) => { modeBtn = btn || modeBtn; paintBtn(); },
     copyAll: async () => { await toClip(allText()); },
     copy: copySel,
     paste,
@@ -83,12 +132,15 @@ export function attachTermSelect(term, host) {
     if (!bar) {
       bar = document.createElement('div');
       bar.style.cssText = 'position:fixed;z-index:99999;display:flex;gap:6px;padding:6px;background:#1f2430;border:1px solid #444;border-radius:10px;box-shadow:0 4px 14px #0008';
-      [['Copy', copySel], ['Paste', paste], ['All', () => term.selectAll()], ['✕', () => { term.clearSelection(); hide(); }]]
+      for (const ev of ['pointerdown', 'mousedown', 'touchstart', 'touchmove', 'touchend']) {
+        bar.addEventListener(ev, (e) => e.stopPropagation(), { passive: false });
+      }
+      [['Copy', copySel], ['Paste', paste], ['All', selectAll], ['✕', () => setMode(false)]]
         .forEach(([l, f]) => bar.appendChild(mk(l, f)));
       document.body.appendChild(bar);
     }
     const r = host.getBoundingClientRect();
-    bar.style.top = (r.top + 8) + 'px';
+    bar.style.top = Math.max(8, r.top + 8) + 'px';
     bar.style.right = '8px';
     bar.style.display = 'flex';
   }
@@ -115,6 +167,7 @@ export function attachTermSelect(term, host) {
     drag = false; longp = false;
     if (mode) {
       anchor = idx(sx, sy);
+      e.preventDefault();
       e.stopPropagation();
     } else {
       timer = setTimeout(() => {
@@ -174,7 +227,9 @@ export function attachTermSelect(term, host) {
   const range = () => {
     const p = term.getSelectionPosition();
     if (!p || !term.hasSelection()) return null;
-    return [p.start.y * term.cols + p.start.x, p.end.y * term.cols + p.end.x - 1];
+    const s = p.start.y * term.cols + p.start.x;
+    const e = p.end.y * term.cols + p.end.x - 1;
+    return e >= s ? [s, e] : null;
   };
   const placeHandles = () => {
     const rg = range();

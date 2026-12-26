@@ -11,6 +11,12 @@ export function initKeyBar(editorManager, terminalManager) {
   const ed = () => editorManager.editor;
   const term = () => terminalManager.terminals.get(terminalManager.activeId);
   const modBtns = [];
+  let selectBtn = null;
+  const syncSelectBtn = () => {
+    if (!selectBtn) return;
+    const selApi = term()?._sel;
+    selectBtn.classList.toggle('on', !!selApi?.isActive?.());
+  };
   const paint = () => modBtns.forEach(([b, m]) => b.classList.toggle('on', mods[m]));
   const release = () => { mods.ctrl = mods.alt = mods.shift = false; paint(); };
 
@@ -106,7 +112,12 @@ export function initKeyBar(editorManager, terminalManager) {
     Home: csi('H'), End: csi('F'), PgUp: tilde(5), PgDn: tilde(6),
     Paste: () => term()?._sel.paste(),
     Copy: () => term()?._sel.copy(),
-    Select: () => term()?._sel.toggle(),
+    Select: () => {
+      const selApi = term()?._sel;
+      if (!selApi) return;
+      selApi.toggle(selectBtn);
+      syncSelectBtn();
+    },
   };
 
   // ---- buttons ----
@@ -148,6 +159,7 @@ export function initKeyBar(editorManager, terminalManager) {
         document.activeElement?.blur(); target?.focus();
       });
       if (mod) modBtns.push([b, mod]);
+      if (name === 'term' && label === 'Select') selectBtn = b;
       row.append(b);
     });
     bar.append(row);
@@ -188,6 +200,7 @@ export function initKeyBar(editorManager, terminalManager) {
     const show = !drawer && (t ? onTerminalTab && document.body.classList.contains('kb-open') : true);
     const mode = show ? (t ? 'term' : 'editor') : '';
     if (bar.dataset.mode !== mode) { bar.dataset.mode = mode; release(); }
+    syncSelectBtn();
   };
   const watch = new MutationObserver(sync);
   [document.body, body(), document.getElementById('sidebar'), ...document.querySelectorAll('.panel-tab')]
