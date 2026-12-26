@@ -26,8 +26,6 @@ export default function App() {
       <header className="titlebar">
         <div className="titlebar-left">
           <button className="nav-arrow-btn" id="btn-hamburger" title="Toggle Primary Side Bar"><i className="codicon codicon-menu"></i></button>
-          <button className="nav-arrow-btn" id="btn-nav-back" title="Go Back"><i className="codicon codicon-arrow-left"></i></button>
-          <button className="nav-arrow-btn" id="btn-nav-forward" title="Go Forward"><i className="codicon codicon-arrow-right"></i></button>
         </div>
 
         <div className="titlebar-center" id="titlebar-search" title="Quick Open Files (Ctrl+P) / Command Palette (Ctrl+Shift+P)">

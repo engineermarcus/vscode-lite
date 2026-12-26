@@ -260,6 +260,7 @@ app.post('/api/git/discard', h(async (req, res) => {
   res.json({ ok: true });
 }));
 app.post('/api/git/commit', h(async (req, res) => { await git('commit', '-m', req.body.message || 'update'); res.json({ ok: true }); }));
+app.post('/api/git/fetch', h(async (req, res) => { await git('fetch', '--prune'); res.json({ ok: true }); }));
 app.post('/api/git/pull', h(async (req, res) => { await git('pull', '--rebase', '--autostash'); res.json({ ok: true }); }));
 app.post('/api/git/push', h(async (req, res) => { await git('push'); res.json({ ok: true }); }));
 app.get('/api/git/branches', h(async (req, res) => {            // GUESS: array of strings

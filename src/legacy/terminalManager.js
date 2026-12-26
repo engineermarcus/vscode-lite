@@ -176,6 +176,13 @@ class TerminalManager {
     });
   }
 
+  restore() {
+    let ids = [];
+    try { ids = JSON.parse(localStorage.getItem('term_tabs')) || []; } catch {}
+    ids.forEach(n => { this.counter = n - 1; this.createTerminal(); });
+    if (!this.terminals.size) this.createTerminal();
+  }
+
   createTerminal() {
     this.counter++;
     const id = `term-${this.counter}`;
@@ -384,6 +391,7 @@ class TerminalManager {
   renderTabs() {
     if (!this.tabsContainer) return;
     this.tabsContainer.innerHTML = "";
+    try { localStorage.setItem('term_tabs', JSON.stringify([...this.terminals.keys()].map(k => +k.slice(5)))); } catch {}
 
     let n = 0;
     this.terminals.forEach((term, id) => {
@@ -492,6 +500,9 @@ class TerminalManager {
   killActive() {
     if (!this.activeId) return;
     const id = this.activeId;
+    if (!confirm(`Kill ${this.terminalNames.get(id)}? Anything running in it stops.`)) return;
+    const sk = this.sockets.get(id);
+    if (sk?.readyState === WebSocket.OPEN) sk.send(JSON.stringify({ type: "input", data: "\x03exit\r" }));
     const term = this.terminals.get(id);
     if (term) term.dispose();
     this.terminals.delete(id);

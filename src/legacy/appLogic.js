@@ -26,7 +26,7 @@ export async function bootApp() {
 
   const terminalManager = new TerminalManager("terminal-container");
   setTimeout(() => initKeyBar(editorManager, terminalManager), 0);
-  baseReady.then(() => terminalManager.createTerminal());
+  baseReady.then(() => terminalManager.restore());
 
   // State
   let workspace = { path: "", name: "", gitBranch: "", isGit: false };
@@ -39,7 +39,7 @@ export async function bootApp() {
   let allFilesList = []; // for Quick Open
   let gitData = { isGit: false, branch: "main", ahead: 0, behind: 0, staged: [], unstaged: [], untracked: [] };
   let autoSaveMode = localStorage.getItem("vscode-lite-autosave") || "afterDelay";
-  let autoSaveTimer = null;
+  const autoSaveTimers = new Map();
   let contextTarget = { path: null, isDir: false };
 
   // Toast Notification Helper
@@ -310,8 +310,13 @@ export async function bootApp() {
     if (!tab) return;
 
     try {
+      if (tab.dirty && editorManager.models.has(filePath)) {
+        editorManager.openFile(filePath, undefined, true);
+      } else {
       const res = await fetch(`/api/file?path=${encodeURIComponent(filePath)}`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
+      if (activeTabPath !== filePath) return;
 
       if (data.isBinary) {
         if (data.isImage) {
@@ -321,9 +326,11 @@ export async function bootApp() {
         }
       } else {
         editorManager.openFile(filePath, data.content || "", true);
+        tab.dirty = false;
+      }
       }
     } catch (e) {
-      console.error("Failed to read file:", e);
+      showToast(`Failed to open ${tab.name}: ${e.message}`, "error");
     }
 
     renderTabs();
@@ -348,7 +355,7 @@ export async function bootApp() {
     if (tab.dirty) {
       const confirmClose = confirm(`Save changes to ${tab.name} before closing?`);
       if (confirmClose) {
-        editorManager.onSaveCallback(filePath, editorManager.getValue());
+        editorManager.onSaveCallback(filePath, editorManager.models.get(filePath)?.getValue() ?? "");
       }
     }
 
@@ -372,23 +379,13 @@ export async function bootApp() {
   }
 
   function closeOtherTabs(keepPath) {
-    const toClose = openTabs.filter(t => t.path !== keepPath);
-    toClose.forEach(t => editorManager.closeFile(t.path));
-    openTabs = openTabs.filter(t => t.path === keepPath);
+    openTabs.filter(t => t.path !== keepPath).forEach(t => closeTab(t.path));
     switchTab(keepPath);
   }
 
   function closeTabsToRight(fromPath) {
     const idx = openTabs.findIndex(t => t.path === fromPath);
-    if (idx === -1) return;
-    const toClose = openTabs.slice(idx + 1);
-    toClose.forEach(t => editorManager.closeFile(t.path));
-    openTabs = openTabs.slice(0, idx + 1);
-    if (!openTabs.some(t => t.path === activeTabPath)) {
-      switchTab(fromPath);
-    } else {
-      renderTabs();
-    }
+    if (idx !== -1) openTabs.slice(idx + 1).forEach(t => closeTab(t.path));
   }
 
   function closeAllTabs() {
@@ -571,11 +568,14 @@ export async function bootApp() {
       });
       if (res.ok) {
         const tab = openTabs.find(t => t.path === filePath);
-        if (tab) tab.dirty = false;
+        const model = editorManager.models.get(filePath);
+        if (tab) tab.dirty = !!model && model.getValue() !== content;
         renderTabs();
         updateGitStatus();
         updateOutlineView();
         showToast(`Saved ${filePath}`, "success", 2000);
+      } else {
+        showToast(`Failed to save ${filePath}: HTTP ${res.status}`, "error");
       }
     } catch (e) {
       showToast(`Failed to save file: ${e.message}`, "error");
@@ -590,12 +590,11 @@ export async function bootApp() {
     }
 
     if (autoSaveMode === "afterDelay") {
-      clearTimeout(autoSaveTimer);
-      autoSaveTimer = setTimeout(() => {
-        if (activeTabPath) {
-          editorManager.onSaveCallback(activeTabPath, editorManager.getValue());
-        }
-      }, 1000);
+      clearTimeout(autoSaveTimers.get(filePath));
+      autoSaveTimers.set(filePath, setTimeout(() => {
+        const model = editorManager.models.get(filePath);
+        if (model) editorManager.onSaveCallback(filePath, model.getValue());
+      }, 1000));
     }
   };
 
@@ -1144,6 +1143,12 @@ export async function bootApp() {
     } catch (e) {
       showToast(`Error pushing: ${e.message}`, "error");
     }
+  });
+
+  document.getElementById("btn-git-fetch")?.addEventListener("click", async () => {
+    const res = await fetch("/api/git/fetch", { method: "POST" });
+    showToast(res.ok ? "Fetched from remote" : "Fetch failed", res.ok ? "success" : "error");
+    updateGitStatus();
   });
 
   document.getElementById("btn-git-pull")?.addEventListener("click", async () => {
@@ -2000,12 +2005,17 @@ export async function bootApp() {
     const parent = contextTarget.path.includes("/") ? contextTarget.path.substring(0, contextTarget.path.lastIndexOf("/")) : "";
     const newPath = parent ? `${parent}/${newName}` : newName;
 
+    const stale = openTabs.filter(t => t.path === contextTarget.path || t.path.startsWith(contextTarget.path + "/"));
+    for (const t of stale.filter(t => t.dirty)) await editorManager.onSaveCallback(t.path, editorManager.models.get(t.path).getValue());
+    if (stale.some(t => t.dirty)) return;
+
     const res = await fetch("/api/rename", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ oldPath: contextTarget.path, newPath })
     });
     if (res.ok) {
+      stale.forEach(t => closeTab(t.path));
       // Update open tabs
       openTabs.forEach(t => {
         if (t.path === contextTarget.path) {
@@ -2068,7 +2078,7 @@ export async function bootApp() {
         body: JSON.stringify({ path: contextTarget.path })
       });
       if (res.ok) {
-        closeTab(contextTarget.path);
+        openTabs.filter(t => t.path === contextTarget.path || t.path.startsWith(contextTarget.path + "/")).forEach(t => { t.dirty = false; closeTab(t.path); });
         await loadTree();
         updateGitStatus();
         showToast(`Deleted ${contextTarget.path}`, "info");
