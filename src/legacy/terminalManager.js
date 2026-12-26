@@ -180,7 +180,7 @@ class TerminalManager {
   createTerminal() {
     this.counter++;
     const id = `term-${this.counter}`;
-    const defaultName = `${this.counter}: bash`;
+    const defaultName = `term${this.terminals.size + 1}`;
     this.terminalNames.set(id, defaultName);
 
     const termDiv = document.createElement("div");
@@ -290,7 +290,6 @@ class TerminalManager {
         } else if (msg.type === "session") {
           if (msg.replay) term.reset();
           const shellName = msg.shell || "bash";
-          this.terminalNames.set(id, `${this.counter}: ${shellName}`);
           this.updateTerminalTabName(id, shellName);
           this.renderTabs();
         } else if (msg.type === "exit") {
@@ -397,10 +396,12 @@ class TerminalManager {
     if (!this.tabsContainer) return;
     this.tabsContainer.innerHTML = "";
 
+    let n = 0;
     this.terminals.forEach((term, id) => {
       const tabEl = document.createElement("div");
       tabEl.className = `terminal-tab-item ${id === this.activeId ? "active" : ""}`;
-      const name = this.terminalNames.get(id) || id;
+      const name = `term${++n}`;
+      this.terminalNames.set(id, name);
 
       tabEl.innerHTML = `
         <i class="codicon codicon-terminal" style="font-size:12px;"></i>

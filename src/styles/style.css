@@ -2094,3 +2094,13 @@ kbd {
   .m-toast.show { display: block; position: fixed; left: 12px; right: 12px; bottom: calc(var(--nav-h) + 12px); z-index: 1001; padding: 14px; border-radius: 10px; background: #0078d4; color: #fff; text-align: center; }
 }
 @media (max-width: 768px) { .panel-tabs { flex-wrap: nowrap !important; white-space: nowrap; scrollbar-width: none; } .panel-tab { flex: none; } }
+
+/* terminal session tabs */
+.terminal-tab-group { flex-wrap: nowrap; gap: 0; align-self: stretch; }
+.terminal-tab-item {
+  flex: none; flex-wrap: nowrap; align-items: center; white-space: nowrap;
+  padding: 0 12px; border-radius: 0; background: transparent;
+  border: 1px solid var(--border-color); border-bottom: 0; border-top: 2px solid transparent;
+}
+.terminal-tab-item + .terminal-tab-item { border-left: 0; }
+.terminal-tab-item.active { border-top-color: var(--accent-color); }
