@@ -25,7 +25,7 @@ jobs:
           mkdir -p "$HOME/workspace/.vscode-lite"
           S="$GITHUB_WORKSPACE/server/shell"
           docker run -d --init --name box --network host -v "$HOME/workspace:$HOME/workspace" -v "$S:$S" "$IMG" sleep infinity
-          docker exec -e WS_ROOT="$HOME/workspace" -e ZDOTDIR="$S" -e TERM_SID=check -w "$HOME/workspace" box zsh -ic 'precmd; node -v; python3 -V; sudo -n true; touch made-inside'
+          docker exec -e WS_ROOT="$HOME/workspace" -e ZDOTDIR="$S" -e TERM_SID=check -w "$HOME/workspace" box zsh -ic 'precmd; node -v; python3 -V; gh --version; sudo -n true; touch made-inside'
           [ "$(cat "$HOME/workspace/.vscode-lite/check.cwd")" = "$HOME/workspace" ]
           [ -O "$HOME/workspace/made-inside" ]
           # install, save, throw the container away, restore into a new one
