@@ -28,5 +28,14 @@ jobs:
           docker exec -e WS_ROOT="$HOME/workspace" -e ZDOTDIR="$S" -e TERM_SID=check -w "$HOME/workspace" box zsh -ic 'precmd; node -v; python3 -V; sudo -n true; touch made-inside'
           [ "$(cat "$HOME/workspace/.vscode-lite/check.cwd")" = "$HOME/workspace" ]
           [ -O "$HOME/workspace/made-inside" ]
+          # install, save, throw the container away, restore into a new one
+          git init -q --bare "$HOME/state.git"
+          export STATE_REPO="$HOME/state.git"
+          docker exec -u root box bash -c 'apt-get update -qq && apt-get install -y -qq tree > /dev/null && npm install -g -s cowsay && pip install -q --break-system-packages requests && rm /usr/bin/less'
+          bash server/shell/state.sh save
+          docker rm -f box > /dev/null
+          docker run -d --init --name box "$IMG" sleep infinity
+          bash server/shell/state.sh restore
+          docker exec box bash -c 'tree --version && command -v cowsay && python3 -c "import requests" && dpkg -s tree > /dev/null && [ ! -e /usr/bin/less ] && sudo -n true'
           echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           docker push -q "$IMG"

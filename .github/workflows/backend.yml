@@ -121,6 +121,15 @@ jobs:
           S="$GITHUB_WORKSPACE/server/shell"
           if docker image inspect "$IMG" > /dev/null 2>&1 && docker run -d --init --name box --network host -v "$HOME/workspace:$HOME/workspace" -v "$S:$S" "$IMG" sleep infinity; then
             export BOX=box
+            cp "$S/state.sh" "$HOME/state.sh"
+            export STATE_REPO="git@github.com:$WS_REPO.git"
+            # only start saving if the restore worked, so a bad start never overwrites a good save
+            if bash "$HOME/state.sh" restore; then
+              touch "$HOME/.state-ok"
+              nohup bash -c 'while sleep 600; do bash "$HOME/state.sh" save; done' > "$HOME/state.log" 2>&1 &
+            else
+              echo "WARN: restore failed, installed packages will not be saved this time"
+            fi
           fi
           WORKSPACE="$HOME/workspace" SESSION_KEY="$SESSION_KEY" SYNC_STATUS="$HOME/.sync-status" PORT=47821 CLOUDFLARED="$GITHUB_WORKSPACE/cloudflared" nohup node server/server.js > server.log 2>&1 &
           sleep 3
@@ -163,3 +172,11 @@ jobs:
           bash "$HOME/nested.sh" hide; git add -A; bash "$HOME/nested.sh" show
           git diff --cached --quiet || git commit -qm "save on shutdown"
           bash "$HOME/nested.sh" hide; git push -q origin HEAD:main || { git fetch -q origin main && git rebase -q -X theirs origin/main && git push -q origin HEAD:main; }; bash "$HOME/nested.sh" show
+      - name: Save installed packages
+        if: always()
+        env:
+          STATE_REPO: git@github.com:${{ env.WS_REPO }}.git
+        run: |
+          [ -f "$HOME/.state-ok" ] || exit 0
+          export GIT_SSH_COMMAND="ssh -i $HOME/.ssh/ws -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
+          BOX=box bash "$HOME/state.sh" save
