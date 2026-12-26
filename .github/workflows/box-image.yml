@@ -32,10 +32,14 @@ jobs:
           git init -q --bare "$HOME/state.git"
           export STATE_REPO="$HOME/state.git"
           docker exec -u root box bash -c 'apt-get update -qq && apt-get install -y -qq tree > /dev/null && npm install -g -s cowsay && pip install -q --break-system-packages requests && rm /usr/bin/less'
+          docker exec -w "$HOME/workspace" box bash -c 'mkdir -p "my app" && cd "my app" && npm init -y > /dev/null && npm install -s is-odd'
           bash server/shell/state.sh save
+          rm -rf "$HOME/workspace/my app/node_modules"
           docker rm -f box > /dev/null
-          docker run -d --init --name box "$IMG" sleep infinity
+          docker run -d --init --name box -v "$HOME/workspace:$HOME/workspace" "$IMG" sleep infinity
           bash server/shell/state.sh restore
           docker exec box bash -c 'tree --version && command -v cowsay && python3 -c "import requests" && dpkg -s tree > /dev/null && [ ! -e /usr/bin/less ] && sudo -n true'
+          docker exec -w "$HOME/workspace/my app" box node -e 'require("is-odd")'
+          [ -O "$HOME/workspace/my app/node_modules/is-odd" ]
           echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           docker push -q "$IMG"
