@@ -6,7 +6,7 @@ import path from 'path';
 import crypto from 'crypto';
 import { WebSocketServer } from 'ws';
 import pty from 'node-pty';
-import { execFile } from 'child_process';
+import { execFile, execFileSync } from 'child_process';
 import { promisify } from 'util';
 
 const run = promisify(execFile);
@@ -304,15 +304,18 @@ const STATE = path.join(ROOT, '.vscode-lite');
 const SAVED = 50000;
 const stateFile = (sid, ext) => path.join(STATE, `${sid}.${ext}`);
 const load = (sid, ext) => { try { return fs.readFileSync(stateFile(sid, ext), 'utf8'); } catch { return ''; } };
+const BOX = process.env.BOX || '';
+const boxUp = () => { try { return !!BOX && execFileSync('docker', ['inspect', '-f', '{{.State.Running}}', BOX]).toString().trim() === 'true'; } catch { return false; } };
 const persist = (sid, S) => {
   try {
-    const cwd = fs.readlinkSync(`/proc/${S.p.pid}/cwd`);
+    // in the container the shell writes its own folder, see .zshrc
+    const cwd = S.box ? load(sid, 'cwd') : fs.readlinkSync(`/proc/${S.p.pid}/cwd`);
     if (!S.dirty && cwd === S.cwd) return;
     fs.mkdirSync(STATE, { recursive: true });
     let out = S.buf.slice(-SAVED);
     if (S.buf.length > SAVED) out = out.slice(out.indexOf('\n') + 1);
     fs.writeFileSync(stateFile(sid, 'screen'), out);
-    fs.writeFileSync(stateFile(sid, 'cwd'), cwd);
+    if (!S.box) fs.writeFileSync(stateFile(sid, 'cwd'), cwd);
     S.dirty = false; S.cwd = cwd;
   } catch {}
 };
@@ -336,8 +339,14 @@ wss.on('connection', (ws, req) => {
     // leave full-screen apps and mouse modes that died with the old shell
     if (buf.lastIndexOf('\x1b[?1049h') > buf.lastIndexOf('\x1b[?1049l')) buf += '\x1b[?1049l';
     if (buf) { buf += '\x1b[?1000l\x1b[?1002l\x1b[?1006l\x1b[?2004l\x1b[?25h\x1b[0m\r\n'; replay = true; }
-    const p = pty.spawn(shell, [], { name: 'xterm-256color', cols: 80, rows: 24, cwd, env });
-    S = { p, buf, ws: null, timer: null, shell: path.basename(shell) };
+    const box = boxUp();
+    const vars = { TERM: 'xterm-256color', WS_ROOT: ROOT, ZDOTDIR: ZDIR, TERM_SID: sid, GH_USER: env.GH_USER || '' };
+    for (const who of ['AUTHOR', 'COMMITTER']) Object.assign(vars, { [`GIT_${who}_NAME`]: env.GH_USER || 'runner', [`GIT_${who}_EMAIL`]: `${env.GH_UID || 0}+${env.GH_USER || 'runner'}@users.noreply.github.com` });
+    const opts = { name: 'xterm-256color', cols: 80, rows: 24, cwd, env };
+    const p = box
+      ? pty.spawn('docker', ['exec', '-it', '-w', cwd, ...Object.entries(vars).flatMap(([k, v]) => ['-e', `${k}=${v}`]), BOX, 'zsh'], opts)
+      : pty.spawn(shell, [], opts);
+    S = { p, buf, box, ws: null, timer: null, shell: box ? 'zsh' : path.basename(shell) };
     sessions.set(sid, S);
     p.onData(d => {
       S.buf = (S.buf + d).slice(-MAXBUF); S.dirty = true;

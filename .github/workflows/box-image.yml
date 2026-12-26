@@ -1,0 +1,32 @@
+name: box-image
+on:
+  push:
+    branches: [main]
+    paths: [server/shell/**, .github/workflows/box-image.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Build, check, push
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          IMG="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/vscode-lite-box:latest"
+          docker build -q -t "$IMG" server/shell
+          mkdir -p "$HOME/workspace/.vscode-lite"
+          S="$GITHUB_WORKSPACE/server/shell"
+          docker run -d --init --name box --network host -v "$HOME/workspace:$HOME/workspace" -v "$S:$S" "$IMG" sleep infinity
+          docker exec -e WS_ROOT="$HOME/workspace" -e ZDOTDIR="$S" -e TERM_SID=check -w "$HOME/workspace" box zsh -ic 'precmd; node -v; python3 -V; sudo -n true; touch made-inside'
+          [ "$(cat "$HOME/workspace/.vscode-lite/check.cwd")" = "$HOME/workspace" ]
+          [ -O "$HOME/workspace/made-inside" ]
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push -q "$IMG"

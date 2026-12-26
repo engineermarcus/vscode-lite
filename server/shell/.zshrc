@@ -13,7 +13,7 @@ done
 
 autoload -Uz vcs_info
 zstyle ':vcs_info:git:*' formats '%F{white}[%F{yellow}%b%F{white}]%f'
-precmd() { vcs_info }
+precmd() { vcs_info; [[ -n $TERM_SID ]] && pwd >| $WS_ROOT/.vscode-lite/$TERM_SID.cwd }
 
 _U="${GH_USER:-$(git config --get github.user 2>/dev/null)}"
 _U="${_U:-Z}"

@@ -2,6 +2,7 @@ name: backend
 on: workflow_dispatch
 permissions:
   contents: read
+  packages: read
 concurrency:
   group: backend
   cancel-in-progress: true
@@ -37,6 +38,13 @@ jobs:
           done
           jq -n --arg k "$(cat ~/.ssh/ws.pub)" '{title:"vscode-lite-runner",key:$k,read_only:false}' | api -X POST -d @- "https://api.github.com/repos/$GITHUB_REPOSITORY/keys" > /dev/null || echo "WARN: code repo deploy key failed"
           echo "deploy key registered"
+      - name: Fetch terminal container
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          IMG="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/vscode-lite-box:latest"
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin && docker pull -q "$IMG" || echo "WARN: no container image, using the plain shell"
+          docker logout ghcr.io
       - name: Start workspace, backend and tunnel
         env:
           GH_USER: ${{ github.repository_owner }}
@@ -109,6 +117,11 @@ jobs:
           git clone -q https://github.com/zsh-users/zsh-autosuggestions "$HOME/.zsh-plugins/zsh-autosuggestions" || true
           git clone -q https://github.com/zsh-users/zsh-syntax-highlighting "$HOME/.zsh-plugins/zsh-syntax-highlighting" || true
           cd "$GITHUB_WORKSPACE"
+          IMG="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/vscode-lite-box:latest"
+          S="$GITHUB_WORKSPACE/server/shell"
+          if docker image inspect "$IMG" > /dev/null 2>&1 && docker run -d --init --name box --network host -v "$HOME/workspace:$HOME/workspace" -v "$S:$S" "$IMG" sleep infinity; then
+            export BOX=box
+          fi
           WORKSPACE="$HOME/workspace" SESSION_KEY="$SESSION_KEY" SYNC_STATUS="$HOME/.sync-status" PORT=47821 CLOUDFLARED="$GITHUB_WORKSPACE/cloudflared" nohup node server/server.js > server.log 2>&1 &
           sleep 3
           curl -fsSL -o cloudflared "https://github.com/cloudflare/cloudflared/releases/download/2026.10.2/cloudflared-linux-amd64"
