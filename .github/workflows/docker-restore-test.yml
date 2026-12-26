@@ -1,0 +1,38 @@
+name: docker-restore-test
+on:
+  push:
+    branches: [docker-restore-test]
+permissions:
+  contents: read
+  packages: write
+env:
+  IMG: ghcr.io/${{ github.repository_owner }}/vscode-lite-restore-test:latest
+jobs:
+  save:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Install, save, push
+        run: |
+          set -e
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          t() { s=$(date +%s); "$@" > /dev/null; echo "TIMING $L: $(( $(date +%s) - s ))s"; }
+          docker run -d --name box ubuntu:24.04 sleep infinity
+          L=install t docker exec box bash -ec 'export DEBIAN_FRONTEND=noninteractive
+            apt-get update && apt-get install -y build-essential git curl zsh ffmpeg python3-pip nodejs npm
+            pip install --break-system-packages requests numpy pandas
+            npm install -g typescript'
+          L=commit t docker commit box "$IMG"
+          L=push t docker push "$IMG"
+          docker image ls "$IMG" --format 'TIMING size on disk: {{.Size}}'
+  restore:
+    needs: save
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Restore on a fresh machine
+        run: |
+          set -e
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          s=$(date +%s); docker pull -q "$IMG"; echo "TIMING pull: $(( $(date +%s) - s ))s"
+          docker run --rm "$IMG" bash -ec 'ffmpeg -version | head -1; tsc -v; python3 -c "import requests, numpy, pandas; print(\"pip ok\")"'
