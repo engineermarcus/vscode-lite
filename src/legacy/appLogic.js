@@ -190,7 +190,7 @@ export async function bootApp() {
     try {
       const res = await fetch("/api/files/all");
       const data = await res.json();
-      allFilesList = data.files || [];
+      allFilesList = (data.files || []).map(f => typeof f === 'string' ? { path: f, name: f.split('/').pop() } : f);
     } catch (e) {
       console.error("Failed to index files:", e);
     }
