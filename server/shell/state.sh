@@ -28,7 +28,7 @@ if [ "$1" = restore ]; then
 fi
 
 docker diff "$BOX" > "$DIR/diff" || exit 1
-skip='^. /(.dockerenv|usr/sbin/docker-init|tmp|run|proc|dev|sys|var/tmp|var/log|var/cache|var/lib/apt/lists|home/runner/workspace|home/runner/work|home/runner/\.cache)(/|$)'
+skip='^. /(.dockerenv|usr/sbin/docker-init|tmp|run|proc|dev|sys|var/tmp|var/log|var/cache|var/lib/apt/lists|home/runner/workspace|home/runner/work|home/runner/\.cache|home/runner/\.config/gh)(/|$)'
 grep -Ev "$skip" "$DIR/diff" | grep '^[AC] ' | cut -c4- > "$DIR/changed"
 grep -Ev "$skip" "$DIR/diff" | grep '^D ' | cut -c3- > "$DIR/deleted"
 find "$WS" -name .git -prune -o -type d -name node_modules -prune -print0 2>/dev/null | sed -z 's#^/##' > "$DIR/modules"

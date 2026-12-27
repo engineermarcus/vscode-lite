@@ -1,5 +1,13 @@
 export LANG=C.UTF-8 LC_ALL=C.UTF-8
 
+# signed in with the app's GitHub login; overrides stale saved logins
+if [[ -r /dev/shm/gh_token ]]; then
+  export GH_TOKEN="$(</dev/shm/gh_token)"
+  export GIT_CONFIG_COUNT=2
+  export GIT_CONFIG_KEY_0=credential.https://github.com.helper GIT_CONFIG_VALUE_0=
+  export GIT_CONFIG_KEY_1=credential.https://github.com.helper GIT_CONFIG_VALUE_1='!gh auth git-credential'
+fi
+
 HISTFILE=${WS_ROOT:-$HOME}/.vscode-lite/history; HISTSIZE=5000; SAVEHIST=5000
 mkdir -p ${HISTFILE:h}
 setopt AUTO_CD HIST_IGNORE_DUPS HIST_IGNORE_SPACE SHARE_HISTORY PROMPT_SUBST

@@ -49,6 +49,7 @@ jobs:
         env:
           GH_USER: ${{ github.repository_owner }}
           GH_UID: ${{ github.repository_owner_id }}
+          WS_TOKEN: ${{ secrets.WS_TOKEN }}
         run: |
           set -e
           export GIT_TERMINAL_PROMPT=0
@@ -131,6 +132,10 @@ jobs:
               echo "WARN: restore failed, installed packages will not be saved this time"
             fi
           fi
+          # login for the terminal: memory only (/dev/shm), never saved with the workspace
+          PUT='umask 077; cat > /dev/shm/gh_token'
+          if [ -n "${BOX:-}" ]; then printf %s "$WS_TOKEN" | docker exec -i box sh -c "$PUT"; else printf %s "$WS_TOKEN" | sh -c "$PUT"; fi
+          unset WS_TOKEN
           WORKSPACE="$HOME/workspace" SESSION_KEY="$SESSION_KEY" SYNC_STATUS="$HOME/.sync-status" PORT=47821 CLOUDFLARED="$GITHUB_WORKSPACE/cloudflared" nohup node server/server.js > server.log 2>&1 &
           sleep 3
           curl -fsSL -o cloudflared "https://github.com/cloudflare/cloudflared/releases/download/2026.10.2/cloudflared-linux-amd64"
