@@ -5,7 +5,7 @@ const UPSTREAM_OWNER = 'engineermarcus';
 const REPO = 'vscode-lite';
 const WS_REPO = 'vscode-lite-workspace';
 const WF = 'backend.yml';
-const RE = /^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/;
+const RE = /^https:\/\/[a-z0-9-]+\.(trycloudflare\.com|shares?\.zrok\.io)$/;
 
 const state = { key: '', http: '', ws: '', tunnel: false, owner: UPSTREAM_OWNER, repo: REPO };
 let pendingKey = '';
@@ -13,7 +13,7 @@ const _fetch = window.fetch.bind(window);
 window.fetch = (input, init = {}) => {
   const url = typeof input === 'string' ? input : input?.url || '';
   if (state.key && state.http && url.startsWith(state.http)) {
-    init = { ...init, headers: { ...Object.fromEntries(new Headers(init.headers || {})), 'x-session-key': state.key } };
+    init = { ...init, headers: { ...Object.fromEntries(new Headers(init.headers || {})), 'x-session-key': state.key, ...(state.http.includes('zrok.io') ? { skip_zrok_interstitial: '1' } : {}) } };
   }
   return _fetch(input, init);
 };
@@ -30,7 +30,7 @@ async function alive(u, k = pendingKey) {
   const c = new AbortController();
   const t = setTimeout(() => c.abort(), 4000);
   try {
-    const r = await fetch(u + '/api/workspace', { signal: c.signal, cache: 'no-store', headers: { 'x-session-key': k } });
+    const r = await fetch(u + '/api/workspace', { signal: c.signal, cache: 'no-store', headers: { 'x-session-key': k, ...(u.includes('zrok.io') ? { skip_zrok_interstitial: '1' } : {}) } });
     // Must return 200 OK without requiring an APP_TOKEN or returning 401
     return r.ok;
   } catch {
@@ -295,7 +295,7 @@ async function dispatchWorkflow(owner, repo, onProgress) {
 }
 
 const GH = 'https://api.github.com';
-const WF_BLOB = '1a1135b46e1aa171fdeef0c80a6b5be62c4d880b';
+const WF_BLOB = '7ec579fe70df999a060b730f046e843b17733e6f';
 
 async function activeRuns(owner) {
   const r = await fetch(`${GH}/repos/${owner}/${REPO}/actions/workflows/${WF}/runs?per_page=20`, { headers: hdr(), cache: 'no-store' });

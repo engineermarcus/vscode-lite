@@ -18,7 +18,7 @@ const app = express();
 
 app.use((req, res, next) => {
   res.set('Access-Control-Allow-Origin', '*');
-  res.set('Access-Control-Allow-Headers', 'Content-Type, X-Session-Key');
+  res.set('Access-Control-Allow-Headers', 'Content-Type, X-Session-Key, skip_zrok_interstitial');
   res.set('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
   if (req.method === 'OPTIONS') return res.sendStatus(204);
   next();

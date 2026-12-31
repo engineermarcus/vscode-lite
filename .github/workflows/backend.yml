@@ -50,6 +50,7 @@ jobs:
           GH_USER: ${{ github.repository_owner }}
           GH_UID: ${{ github.repository_owner_id }}
           WS_TOKEN: ${{ secrets.WS_TOKEN }}
+          ZROK_TOKEN: ${{ secrets.ZROK_TOKEN }}
         run: |
           set -e
           export GIT_TERMINAL_PROMPT=0
@@ -141,33 +142,53 @@ jobs:
           curl -fsSL -o cloudflared "https://github.com/cloudflare/cloudflared/releases/download/2026.10.2/cloudflared-linux-amd64"
           echo "35fbdd2beb378436c7da377d7358cea8e33f9c94a6705d1d8036bf9b0d6d8005  cloudflared" | sha256sum -c -
           chmod +x cloudflared
-          URL=""; OK=0
-          for attempt in 1 2 3; do
-            : > cf.log
-            nohup ./cloudflared tunnel --no-autoupdate --url http://localhost:47821 > cf.log 2>&1 &
-            CF=$!
+          RE='https://[a-z0-9-]+\.(trycloudflare\.com|shares?\.zrok\.io)'
+          if [ -n "${ZROK_TOKEN:-}" ]; then
+            curl -fsSL -o zrok.tgz https://github.com/openziti/zrok/releases/download/v2.0.13/zrok_2.0.13_linux_amd64.tar.gz
+            echo "3f31fd1546bff0c9a8e00665f059bcefb9fe764fcce72f0f1e10ca0aa52dc96b  zrok.tgz" | sha256sum -c -
+            tar -xzf zrok.tgz zrok2
+            ./zrok2 enable "$ZROK_TOKEN" --headless > /dev/null
+            unset ZROK_TOKEN
+            nohup ./zrok2 share public http://localhost:47821 --headless > zrok.log 2>&1 &
             URL=""
             for i in $(seq 1 30); do
-              URL=$(grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' cf.log | grep -v '^https://api\.' | head -1 || true)
+              URL=$(grep -Eo 'https://[a-z0-9-]+\.shares?\.zrok\.io' zrok.log | head -1 || true)
               [ -n "$URL" ] && break
               sleep 2
             done
-            if [ -n "$URL" ]; then
-              echo "::add-mask::$URL"
+            [ -n "$URL" ] || { echo "zrok gave no url"; tail -n 15 zrok.log | cut -c1-300; exit 1; }
+            echo "::add-mask::$URL"
+            curl -fsS -o /dev/null -m 20 --retry 5 --retry-all-errors -H "skip_zrok_interstitial: 1" -H "x-session-key: $SESSION_KEY" "$URL/api/workspace" || { echo "zrok url unreachable"; tail -n 15 zrok.log | cut -c1-300; exit 1; }
+          else
+            URL=""; OK=0
+            for attempt in 1 2 3; do
+              : > cf.log
+              nohup ./cloudflared tunnel --no-autoupdate --url http://localhost:47821 > cf.log 2>&1 &
+              CF=$!
+              URL=""
               for i in $(seq 1 30); do
-                CODE=$(curl -s -o /dev/null -m 5 -w '%{http_code}' "$URL/" || true)
-                if [ "$CODE" != "000" ] && [ "$CODE" -lt 500 ]; then OK=1; break; fi
-                sleep 3
+                URL=$(grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' cf.log | grep -v '^https://api\.' | head -1 || true)
+                [ -n "$URL" ] && break
+                sleep 2
               done
-            fi
-            [ "$OK" = 1 ] && break
-            echo "tunnel attempt $attempt failed (url found: ${URL:+yes}, last HTTP code: ${CODE:-none})"
-            tail -n 15 cf.log | sed 's#https://[a-z0-9-]*\.trycloudflare\.com#<url>#g' | cut -c1-300
-            echo "--- server log"; tail -n 15 server.log | cut -c1-300
-            kill "$CF" 2>/dev/null || true
-            sleep $((attempt * 20))
-          done
-          [ "$OK" = 1 ] || { echo "tunnel unreachable"; exit 1; }
+              if [ -n "$URL" ]; then
+                echo "::add-mask::$URL"
+                for i in $(seq 1 30); do
+                  CODE=$(curl -s -o /dev/null -m 5 -w '%{http_code}' "$URL/" || true)
+                  if [ "$CODE" != "000" ] && [ "$CODE" -lt 500 ]; then OK=1; break; fi
+                  sleep 3
+                done
+              fi
+              [ "$OK" = 1 ] && break
+              echo "tunnel attempt $attempt failed (url found: ${URL:+yes}, last HTTP code: ${CODE:-none})"
+              tail -n 15 cf.log | sed 's#https://[a-z0-9-]*\.trycloudflare\.com#<url>#g' | cut -c1-300
+              echo "--- server log"; tail -n 15 server.log | cut -c1-300
+              kill "$CF" 2>/dev/null || true
+              sleep $((attempt * 20))
+            done
+            [ "$OK" = 1 ] || { echo "tunnel unreachable"; exit 1; }
+          fi
+          echo "$URL" | grep -Eq "^$RE\$" || { echo "bad tunnel url"; exit 1; }
           mkdir -p "$HOME/tun"
           cd "$HOME/tun"
           git init -q -b tunnel
@@ -181,6 +202,10 @@ jobs:
           echo "PUBLISHED"
       - name: Keep alive (5h)
         run: sleep 18000
+      - name: Release zrok
+        if: always()
+        run: |
+          [ -x "$GITHUB_WORKSPACE/zrok2" ] && "$GITHUB_WORKSPACE/zrok2" disable || true
       - name: Save workspace
         if: always()
         run: |
