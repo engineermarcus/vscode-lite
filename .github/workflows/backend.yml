@@ -53,6 +53,8 @@ jobs:
           ZROK_TOKEN: ${{ secrets.ZROK_TOKEN }}
         run: |
           set -e
+          trap 'echo "::error::line $LINENO failed: $BASH_COMMAND"' ERR
+          why() { echo "::error::$1 :: $(tail -n 6 "$2" 2>/dev/null | tr '\n' ' ' | sed -E 's#https://[a-z0-9.-]+\.(trycloudflare\.com|zrok\.io)#<url>#g' | cut -c1-900)"; }
           export GIT_TERMINAL_PROMPT=0
           git config --global user.name "$GH_USER"
           git config --global user.email "$GH_UID+$GH_USER@users.noreply.github.com"
@@ -147,7 +149,7 @@ jobs:
             curl -fsSL -o zrok.tgz https://github.com/openziti/zrok/releases/download/v2.0.13/zrok_2.0.13_linux_amd64.tar.gz
             echo "3f31fd1546bff0c9a8e00665f059bcefb9fe764fcce72f0f1e10ca0aa52dc96b  zrok.tgz" | sha256sum -c -
             tar -xzf zrok.tgz zrok2
-            ./zrok2 enable "$ZROK_TOKEN" --headless > /dev/null
+            ./zrok2 enable "$ZROK_TOKEN" --headless > zrok-enable.log 2>&1 || { why "zrok enable failed" zrok-enable.log; exit 1; }
             unset ZROK_TOKEN
             nohup ./zrok2 share public http://localhost:47821 --headless > zrok.log 2>&1 &
             URL=""
@@ -156,9 +158,9 @@ jobs:
               [ -n "$URL" ] && break
               sleep 2
             done
-            [ -n "$URL" ] || { echo "zrok gave no url"; tail -n 15 zrok.log | cut -c1-300; exit 1; }
+            [ -n "$URL" ] || { why "zrok gave no url" zrok.log; tail -n 15 zrok.log | cut -c1-300; exit 1; }
             echo "::add-mask::$URL"
-            curl -fsS -o /dev/null -m 20 --retry 5 --retry-all-errors -H "skip_zrok_interstitial: 1" -H "x-session-key: $SESSION_KEY" "$URL/api/workspace" || { echo "zrok url unreachable"; tail -n 15 zrok.log | cut -c1-300; exit 1; }
+            curl -fsS -o /dev/null -m 20 --retry 5 --retry-all-errors -H "skip_zrok_interstitial: 1" -H "x-session-key: $SESSION_KEY" "$URL/api/workspace" || { why "zrok url unreachable" zrok.log; why "server log" server.log; tail -n 15 zrok.log | cut -c1-300; exit 1; }
           else
             URL=""; OK=0
             for attempt in 1 2 3; do
@@ -186,7 +188,7 @@ jobs:
               kill "$CF" 2>/dev/null || true
               sleep $((attempt * 20))
             done
-            [ "$OK" = 1 ] || { echo "tunnel unreachable"; exit 1; }
+            [ "$OK" = 1 ] || { why "tunnel unreachable" cf.log; why "server log" server.log; exit 1; }
           fi
           echo "$URL" | grep -Eq "^$RE\$" || { echo "bad tunnel url"; exit 1; }
           mkdir -p "$HOME/tun"
