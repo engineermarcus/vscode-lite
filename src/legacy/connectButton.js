@@ -4,7 +4,7 @@ import { getToken, getUser, whoami, login, logout } from './githubAuth.js';
 const container = document.createElement('div');
 container.id = 'shell-connect-container';
 container.style.cssText =
-  'position:fixed;left:56px;bottom:48px;z-index:99999;display:none;flex-direction:column;align-items:stretch;gap:8px;' +
+  'position:fixed;right:8px;top:calc(env(safe-area-inset-top, 0px) + 44px);z-index:99999;display:none;flex-direction:column;align-items:stretch;gap:8px;' +
   'background:var(--bg-touchbar);border:1px solid var(--border-color);border-radius:8px;padding:10px;box-shadow:0 4px 12px rgba(0,0,0,0.4);';
 
 const btn = document.createElement('button');

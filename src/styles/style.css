@@ -2076,7 +2076,7 @@ kbd {
   .m-nav { position: relative; z-index: 30; }
   .titlebar { padding-right: 8px; }
   .welcome-actions, .welcome-buttons { justify-content: center; }
-  div:has(> #shell-connect-btn) { bottom: calc(var(--nav-h) + 8px) !important; left: 8px !important; }
+  div:has(> #shell-connect-btn) { right: 8px !important; }
 }
 
 .m-keys, .m-toast { display: none; }
