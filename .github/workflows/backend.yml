@@ -51,6 +51,7 @@ jobs:
           GH_UID: ${{ github.repository_owner_id }}
           WS_TOKEN: ${{ secrets.WS_TOKEN }}
           ZROK_TOKEN: ${{ secrets.ZROK_TOKEN }}
+          TS_AUTHKEY: ${{ secrets.TS_AUTHKEY }}
         run: |
           set -e
           trap 'echo "::error::line $LINENO failed: $BASH_COMMAND"' ERR
@@ -144,8 +145,22 @@ jobs:
           curl -fsSL -o cloudflared "https://github.com/cloudflare/cloudflared/releases/download/2026.10.2/cloudflared-linux-amd64"
           echo "35fbdd2beb378436c7da377d7358cea8e33f9c94a6705d1d8036bf9b0d6d8005  cloudflared" | sha256sum -c -
           chmod +x cloudflared
-          RE='https://[a-z0-9-]+\.(trycloudflare\.com|shares?\.zrok\.io)'
-          if [ -n "${ZROK_TOKEN:-}" ]; then
+          RE='https://[a-z0-9-]+\.(trycloudflare\.com|shares?\.zrok\.io|[a-z0-9-]+\.ts\.net)'
+          if [ -n "${TS_AUTHKEY:-}" ]; then
+            curl -fsSL https://tailscale.com/install.sh | sh > ts.log 2>&1 || { why "tailscale install failed" ts.log; exit 1; }
+            sudo tailscale up --authkey="$TS_AUTHKEY" --hostname=vscode-lite --timeout=60s > ts.log 2>&1 || { why "tailscale login failed" ts.log; exit 1; }
+            unset TS_AUTHKEY ZROK_TOKEN
+            sudo timeout 40 tailscale funnel --bg 47821 > ts.log 2>&1 || { why "tailscale funnel failed" ts.log; exit 1; }
+            HOST=$(tailscale status --json | jq -r '.Self.DNSName' | sed 's/\.$//')
+            URL="https://$HOST"
+            echo "::add-mask::$URL"
+            OK=0
+            for i in $(seq 1 36); do
+              curl -fsS -o /dev/null -m 5 -H "x-session-key: $SESSION_KEY" "$URL/api/workspace" 2> ts.log && OK=1 && break
+              sleep 5
+            done
+            [ "$OK" = 1 ] || { why "funnel url unreachable" ts.log; exit 1; }
+          elif [ -n "${ZROK_TOKEN:-}" ]; then
             curl -fsSL -o zrok.tgz https://github.com/openziti/zrok/releases/download/v2.0.13/zrok_2.0.13_linux_amd64.tar.gz
             echo "3f31fd1546bff0c9a8e00665f059bcefb9fe764fcce72f0f1e10ca0aa52dc96b  zrok.tgz" | sha256sum -c -
             tar -xzf zrok.tgz zrok2
@@ -204,6 +219,9 @@ jobs:
           echo "PUBLISHED"
       - name: Keep alive (5h)
         run: sleep 18000
+      - name: Release Tailscale
+        if: always()
+        run: command -v tailscale >/dev/null && sudo tailscale logout || true
       - name: Release zrok
         if: always()
         run: |
