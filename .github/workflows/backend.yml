@@ -154,8 +154,8 @@ jobs:
             nohup ./zrok2 share public http://localhost:47821 --headless > zrok.log 2>&1 &
             URL=""
             for i in $(seq 1 30); do
-              URL=$(grep -Eo 'https://[a-z0-9-]+\.shares?\.zrok\.io' zrok.log | head -1 || true)
-              [ -n "$URL" ] && break
+              HOST=$(grep -Eo '[a-z0-9]+\.shares?\.zrok\.io' zrok.log | head -1 || true)
+              [ -n "$HOST" ] && URL="https://$HOST" && break
               sleep 2
             done
             [ -n "$URL" ] || { why "zrok gave no url" zrok.log; tail -n 15 zrok.log | cut -c1-300; exit 1; }
