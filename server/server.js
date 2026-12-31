@@ -235,12 +235,16 @@ async function scanPorts() {
     if (port >= 1024 && !(port >= 20240 && port <= 20300) && !NOFWD.has(port)) found.set(port, address);
   }
   for (const [port, f] of fwd) if (!found.has(port)) { f.proc.kill(); fwd.delete(port); }
-  const bin = process.env.CLOUDFLARED;
+  const relay = !!(process.env.RELAY_URL && process.env.RELAY_TOKEN);
+  const bin = relay ? 'python3' : process.env.CLOUDFLARED;
+  const agent = new URL('./agent.py', import.meta.url).pathname;
   for (const port of found.keys()) {
-    if (fwd.has(port) || fwd.size >= 5 || !bin || !fs.existsSync(bin)) continue;
-    const proc = spawn(bin, ['tunnel', '--no-autoupdate', '--url', `http://localhost:${port}`, '--http-host-header', `localhost:${port}`]);
+    if (fwd.has(port) || fwd.size >= 5 || !bin || (!relay && !fs.existsSync(bin))) continue;
+    const args = relay ? [agent, String(port)] : ['tunnel', '--no-autoupdate', '--url', `http://localhost:${port}`, '--http-host-header', `localhost:${port}`];
+    const proc = spawn(bin, args);
     const f = { proc, url: '' }; fwd.set(port, f);
-    proc.stderr.on('data', d => { f.url ||= String(d).match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/)?.[0] || ''; });
+    const grab = d => { f.url ||= String(d).match(relay ? /https?:\/\/\S+\/t\/[\w-]+/ : /https:\/\/[a-z0-9-]+\.trycloudflare\.com/)?.[0] || ''; };
+    proc.stdout.on('data', grab); proc.stderr.on('data', grab);
     proc.on('error', () => fwd.delete(port)).on('exit', () => { if (fwd.get(port) === f) fwd.delete(port); });
   }
   listening = [...found].map(([port, address]) => ({ port, address }));
@@ -367,7 +371,7 @@ wss.on('connection', (ws, req) => {
     const ZDIR = new URL('./shell', import.meta.url).pathname;
     const hasZsh = ['/usr/bin/zsh', '/bin/zsh'].some(p => fs.existsSync(p));
     const shell = hasZsh ? 'zsh' : (process.env.SHELL || 'bash');
-    const env = { ...(({ SESSION_KEY, ...e }) => e)(process.env), WS_ROOT: ROOT, PROMPT_COMMAND: 'p=${PWD#"$WS_ROOT"}; PS1="\\[\\e[32m\\]~${p:-/}\\[\\e[0m\\]$ "' };
+    const env = { ...(({ SESSION_KEY, RELAY_TOKEN, ...e }) => e)(process.env), WS_ROOT: ROOT, PROMPT_COMMAND: 'p=${PWD#"$WS_ROOT"}; PS1="\\[\\e[32m\\]~${p:-/}\\[\\e[0m\\]$ "' };
     if (hasZsh) { delete env.PROMPT_COMMAND; env.ZDOTDIR = ZDIR; }
     let buf = load(sid, 'screen'), cwd = load(sid, 'cwd');
     if (!cwd || !fs.existsSync(cwd)) cwd = ROOT;

@@ -52,6 +52,8 @@ jobs:
           WS_TOKEN: ${{ secrets.WS_TOKEN }}
           ZROK_TOKEN: ${{ secrets.ZROK_TOKEN }}
           TS_AUTHKEY: ${{ secrets.TS_AUTHKEY }}
+          RELAY_URL: ${{ secrets.RELAY_URL }}
+          RELAY_TOKEN: ${{ secrets.RELAY_TOKEN }}
         run: |
           set -e
           trap 'echo "::error::line $LINENO failed: $BASH_COMMAND"' ERR
@@ -122,6 +124,7 @@ jobs:
           git clone -q https://github.com/zsh-users/zsh-autosuggestions "$HOME/.zsh-plugins/zsh-autosuggestions" || true
           git clone -q https://github.com/zsh-users/zsh-syntax-highlighting "$HOME/.zsh-plugins/zsh-syntax-highlighting" || true
           cd "$GITHUB_WORKSPACE"
+          if [ -n "${RELAY_TOKEN:-}" ]; then pip install -q aiohttp==3.14.5; fi
           IMG="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/vscode-lite-box:latest"
           S="$GITHUB_WORKSPACE/server/shell"
           if docker image inspect "$IMG" > /dev/null 2>&1 && docker run -d --init --name box --network host -v "$HOME/workspace:$HOME/workspace" -v "$S:$S" "$IMG" sleep infinity; then
@@ -145,8 +148,14 @@ jobs:
           curl -fsSL -o cloudflared "https://github.com/cloudflare/cloudflared/releases/download/2026.10.2/cloudflared-linux-amd64"
           echo "35fbdd2beb378436c7da377d7358cea8e33f9c94a6705d1d8036bf9b0d6d8005  cloudflared" | sha256sum -c -
           chmod +x cloudflared
-          RE='https://[a-z0-9-]+\.(trycloudflare\.com|shares?\.zrok\.io|[a-z0-9-]+\.ts\.net)'
-          if [ -n "${TS_AUTHKEY:-}" ]; then
+          RE='https://[a-z0-9-]+\.(trycloudflare\.com|shares?\.zrok\.io|[a-z0-9-]+\.ts\.net|[a-z0-9-]+\.onrender\.com/t/[A-Za-z0-9_-]+)'
+          if [ -n "${RELAY_TOKEN:-}" ] && [ -n "${RELAY_URL:-}" ]; then
+            nohup python3 server/agent.py 47821 > relay.log 2>&1 &
+            sleep 2
+            URL=$(head -n 1 relay.log)
+            echo "::add-mask::$URL"
+            curl -fsS -o /dev/null -m 20 --retry 12 --retry-delay 5 --retry-all-errors -H "x-session-key: $SESSION_KEY" "$URL/api/workspace" || { why "relay url unreachable" relay.log; exit 1; }
+          elif [ -n "${TS_AUTHKEY:-}" ]; then
             curl -fsSL https://tailscale.com/install.sh | sh > ts.log 2>&1 || { why "tailscale install failed" ts.log; exit 1; }
             sudo tailscale up --authkey="$TS_AUTHKEY" --hostname=vscode-lite --timeout=60s > ts.log 2>&1 || { why "tailscale login failed" ts.log; exit 1; }
             unset TS_AUTHKEY ZROK_TOKEN

@@ -5,7 +5,7 @@ const UPSTREAM_OWNER = 'engineermarcus';
 const REPO = 'vscode-lite';
 const WS_REPO = 'vscode-lite-workspace';
 const WF = 'backend.yml';
-const RE = /^https:\/\/[a-z0-9-]+\.(trycloudflare\.com|shares?\.zrok\.io|[a-z0-9-]+\.ts\.net)$/;
+const RE = /^https:\/\/[a-z0-9-]+\.(trycloudflare\.com|shares?\.zrok\.io|[a-z0-9-]+\.ts\.net|[a-z0-9-]+\.onrender\.com\/t\/[A-Za-z0-9_-]+)$/;
 
 const state = { key: '', http: '', ws: '', tunnel: false, owner: UPSTREAM_OWNER, repo: REPO };
 let pendingKey = '';
@@ -295,7 +295,7 @@ async function dispatchWorkflow(owner, repo, onProgress) {
 }
 
 const GH = 'https://api.github.com';
-const WF_BLOB = 'c7cd2770edd3960659e88e1a9d26897d180edb0f';
+const WF_BLOB = '61a50f88a2e9f00c9fd649ab1302e1e88763f378';
 
 async function activeRuns(owner) {
   const r = await fetch(`${GH}/repos/${owner}/${REPO}/actions/workflows/${WF}/runs?per_page=20`, { headers: hdr(), cache: 'no-store' });
