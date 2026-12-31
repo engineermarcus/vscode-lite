@@ -148,7 +148,7 @@ jobs:
           curl -fsSL -o cloudflared "https://github.com/cloudflare/cloudflared/releases/download/2026.10.2/cloudflared-linux-amd64"
           echo "35fbdd2beb378436c7da377d7358cea8e33f9c94a6705d1d8036bf9b0d6d8005  cloudflared" | sha256sum -c -
           chmod +x cloudflared
-          RE='https://[a-z0-9-]+\.(trycloudflare\.com|shares?\.zrok\.io|[a-z0-9-]+\.ts\.net|[a-z0-9-]+\.onrender\.com/t/[A-Za-z0-9_-]+)'
+          RE='https://[a-z0-9-]+\.(trycloudflare\.com|shares?\.zrok\.io|[a-z0-9-]+\.ts\.net|onrender\.com/t/[A-Za-z0-9_-]+)'
           if [ -n "${RELAY_TOKEN:-}" ] && [ -n "${RELAY_URL:-}" ]; then
             nohup python3 server/agent.py 47821 > relay.log 2>&1 &
             sleep 2

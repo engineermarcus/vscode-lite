@@ -5,7 +5,7 @@ const UPSTREAM_OWNER = 'engineermarcus';
 const REPO = 'vscode-lite';
 const WS_REPO = 'vscode-lite-workspace';
 const WF = 'backend.yml';
-const RE = /^https:\/\/[a-z0-9-]+\.(trycloudflare\.com|shares?\.zrok\.io|[a-z0-9-]+\.ts\.net|[a-z0-9-]+\.onrender\.com\/t\/[A-Za-z0-9_-]+)$/;
+const RE = /^https:\/\/[a-z0-9-]+\.(trycloudflare\.com|shares?\.zrok\.io|[a-z0-9-]+\.ts\.net|onrender\.com\/t\/[A-Za-z0-9_-]+)$/;
 
 const state = { key: '', http: '', ws: '', tunnel: false, owner: UPSTREAM_OWNER, repo: REPO };
 let pendingKey = '';
