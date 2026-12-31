@@ -4,7 +4,7 @@ import { getToken, getUser, whoami, login, logout } from './githubAuth.js';
 const container = document.createElement('div');
 container.id = 'shell-connect-container';
 container.style.cssText =
-  'position:fixed;right:8px;top:calc(env(safe-area-inset-top, 0px) + 44px);z-index:99999;display:none;flex-direction:column;align-items:stretch;gap:8px;' +
+  'position:fixed;left:56px;bottom:48px;z-index:99999;display:none;flex-direction:column;align-items:stretch;gap:8px;' +
   'background:var(--bg-touchbar);border:1px solid var(--border-color);border-radius:8px;padding:10px;box-shadow:0 4px 12px rgba(0,0,0,0.4);';
 
 const btn = document.createElement('button');
@@ -202,7 +202,7 @@ window.addEventListener('tunnel-lost', () => {
 // ---- connect overlay (shown over the terminal while the shell is offline) ----
 (() => {
   const ov = document.createElement('div');
-  ov.style.cssText = 'position:absolute;inset:0;z-index:20;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;background:rgba(13,17,23,0.85)';
+  ov.style.cssText = 'position:absolute;left:0;right:0;bottom:0;height:120px;box-sizing:border-box;z-index:20;display:none;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:12px;text-align:center';
   const ovMsg = document.createElement('div');
   ovMsg.style.cssText = 'color:#9da5b4;font-size:14px;line-height:1.4';
   const ovBtn = document.createElement('button');
@@ -218,11 +218,11 @@ window.addEventListener('tunnel-lost', () => {
         if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
         host.appendChild(ov);
       }
-      if (getBase().tunnel) { ov.style.display = 'none'; return; }
+      if (getBase().tunnel) { ov.style.display = 'none'; host.style.paddingBottom = ''; return; }
       const t = btn.textContent || '';
       let msg = 'Your shell is offline', label = 'Connect shell';
       if (t === '...') { msg = 'Loading…'; label = 'Please wait'; }
-      else if (/^Connecting/.test(t)) { msg = 'Starting your cloud shell. This takes about a minute.'; label = 'Connecting…'; }
+      else if (/^Connecting/.test(t)) { msg = 'Starting your cloud shell. This takes a few minutes.'; label = 'Connecting…'; }
       else if (/^Sign in/.test(t)) { msg = 'Sign in to start your private cloud shell'; label = 'Sign in with GitHub'; }
       else if (/^(Error|Timed out)/.test(t)) { msg = 'Could not start the shell. Try again.'; label = 'Retry'; }
       else if (/^Stopping/.test(t)) { msg = 'Stopping shell…'; label = 'Please wait'; }
@@ -231,6 +231,8 @@ window.addEventListener('tunnel-lost', () => {
       ovBtn.disabled = btn.disabled;
       ovBtn.style.opacity = btn.disabled ? '0.6' : '1';
       ov.style.display = 'flex';
+      host.style.boxSizing = 'border-box';
+      host.style.paddingBottom = '120px'; // keeps terminal text above the button
     } catch {}
   }
 
