@@ -141,20 +141,31 @@ jobs:
           curl -fsSL -o cloudflared "https://github.com/cloudflare/cloudflared/releases/download/2026.10.2/cloudflared-linux-amd64"
           echo "35fbdd2beb378436c7da377d7358cea8e33f9c94a6705d1d8036bf9b0d6d8005  cloudflared" | sha256sum -c -
           chmod +x cloudflared
-          nohup ./cloudflared tunnel --no-autoupdate --url http://localhost:47821 > cf.log 2>&1 &
-          URL=""
-          for i in $(seq 1 30); do
-            URL=$(grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' cf.log | head -1 || true)
-            [ -n "$URL" ] && break
-            sleep 2
-          done
-          echo "$URL" | grep -Eq '^https://[a-z0-9-]+\.trycloudflare\.com$' || { echo "no tunnel url"; exit 1; }
-          echo "::add-mask::$URL"
-          OK=0
-          for i in $(seq 1 30); do
-            CODE=$(curl -s -o /dev/null -m 5 -w '%{http_code}' "$URL/" || true)
-            if [ "$CODE" != "000" ] && [ "$CODE" -lt 500 ]; then OK=1; break; fi
-            sleep 3
+          URL=""; OK=0
+          for attempt in 1 2 3; do
+            : > cf.log
+            nohup ./cloudflared tunnel --no-autoupdate --url http://localhost:47821 > cf.log 2>&1 &
+            CF=$!
+            URL=""
+            for i in $(seq 1 30); do
+              URL=$(grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' cf.log | grep -v '^https://api\.' | head -1 || true)
+              [ -n "$URL" ] && break
+              sleep 2
+            done
+            if [ -n "$URL" ]; then
+              echo "::add-mask::$URL"
+              for i in $(seq 1 30); do
+                CODE=$(curl -s -o /dev/null -m 5 -w '%{http_code}' "$URL/" || true)
+                if [ "$CODE" != "000" ] && [ "$CODE" -lt 500 ]; then OK=1; break; fi
+                sleep 3
+              done
+            fi
+            [ "$OK" = 1 ] && break
+            echo "tunnel attempt $attempt failed (url found: ${URL:+yes}, last HTTP code: ${CODE:-none})"
+            tail -n 15 cf.log | sed 's#https://[a-z0-9-]*\.trycloudflare\.com#<url>#g' | cut -c1-300
+            echo "--- server log"; tail -n 15 server.log | cut -c1-300
+            kill "$CF" 2>/dev/null || true
+            sleep $((attempt * 20))
           done
           [ "$OK" = 1 ] || { echo "tunnel unreachable"; exit 1; }
           mkdir -p "$HOME/tun"
